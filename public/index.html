@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI WhatsApp Receptionist · Tajé Thomas AI Portfolio</title>
+  <meta name="theme-color" content="#0a0e1c" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="hero">
+    <nav class="nav">
+      <a class="brand" href="/"><span class="mark">T</span><span>Tajé Thomas <b>AI Portfolio</b></span></a>
+      <div class="nav-right"><span class="live-pill"><i></i>Live demo</span><span class="by">Powered by Claude</span></div>
+    </nav>
+    <div class="hero-inner">
+      <div>
+        <span class="eyebrow">01 · Customer messaging</span>
+        <h1>AI WhatsApp <span class="grad">Receptionist</span></h1>
+        <p class="lead">Chat like a customer of Crown &amp; Blade Barbershop. Ask about prices, book a cut or ask for a person, and watch the owner's view update live.</p>
+        <ul class="hero-points"><li>Answers 24/7</li><li>Books real time slots</li><li>Captures leads</li><li>Hands off to a human</li></ul>
+      </div>
+    </div>
+  </header>
+
+  <main class="page layout">
+    <section class="phone-wrap" aria-label="WhatsApp chat simulator">
+      <div class="phone">
+        <div class="wa-header">
+          <div class="avatar">CB</div>
+          <div class="who">
+            <strong id="bizName">Crown &amp; Blade Barbershop</strong>
+            <span id="status">online</span>
+          </div>
+          <button class="icon-btn" id="resetBtn" title="Start a new chat" aria-label="Start a new chat">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+          </button>
+        </div>
+        <div class="wa-body" id="chat">
+          <div class="sys-note">🔒 Messages are answered by AI. A team member can take over anytime.</div>
+        </div>
+        <div class="chips" id="chips">
+          <button>What are your prices?</button>
+          <button>Book a skin fade this Saturday afternoon</button>
+          <button>Can Marlon do a cut + beard tomorrow?</button>
+          <button>Do you do house calls for a wedding?</button>
+          <button>I want to talk to a real person</button>
+        </div>
+        <form class="wa-input" id="form">
+          <input id="input" autocomplete="off" placeholder="Type a message" maxlength="1000" aria-label="Message" />
+          <button class="send" aria-label="Send">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg>
+          </button>
+        </form>
+      </div>
+      <p class="phone-caption muted small">Simulated WhatsApp chat. The real WhatsApp hookup is in the README.</p>
+    </section>
+
+    <section class="owner card" aria-label="Owner view">
+      <div class="owner-head">
+        <div>
+          <h2>Owner view</h2>
+          <span class="muted small">What the shop sees · refreshes every few seconds</span>
+        </div>
+        <span class="pill info">Live</span>
+      </div>
+      <div class="owner-grid">
+        <div class="lane">
+          <h3><span class="lane-icon">📅</span>Upcoming bookings</h3>
+          <div id="bookings" class="list"><div class="skeleton" style="height:64px"></div></div>
+        </div>
+        <div class="lane">
+          <h3><span class="lane-icon">🧲</span>Leads to follow up</h3>
+          <div id="leads" class="list"><div class="skeleton" style="height:64px"></div></div>
+        </div>
+        <div class="lane">
+          <h3><span class="lane-icon">🙋</span>Handed to a human</h3>
+          <div id="handoffs" class="list"><div class="skeleton" style="height:64px"></div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer"><span><span class="mark sm">T</span>Built by <strong>Tajé Thomas</strong> · AI automation portfolio</span><span>Powered by Claude · All demo data is fictional</span></footer>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "name": "Crown & Blade Barbershop",
+  "tagline": "Clean cuts, no stress.",
+  "location": "Shop 7, Constant Spring Road, Kingston 10 (demo address)",
+  "phone": "+1 876 555 0100",
+  "currency": "JMD",
+  "timezone": "America/Jamaica",
+  "hours": {
+    "sun": ["10:00", "16:00"],
+    "mon": null,
+    "tue": ["09:00", "19:00"],
+    "wed": ["09:00", "19:00"],
+    "thu": ["09:00", "19:00"],
+    "fri": ["09:00", "20:00"],
+    "sat": ["08:00", "20:00"]
+  },
+  "slotMinutes": 30,
+  "barbers": [
+    { "name": "Marlon", "specialty": "Fades and designs" },
+    { "name": "Shanice", "specialty": "Kids cuts, braids and locs maintenance" },
+    { "name": "Dwayne", "specialty": "Beard sculpting and hot towel shaves" }
+  ],
+  "services": [
+    { "id": "fade", "name": "Skin fade", "price": 2500, "minutes": 45 },
+    { "id": "cut", "name": "Regular haircut", "price": 2000, "minutes": 30 },
+    { "id": "kids", "name": "Kids cut (under 12)", "price": 1500, "minutes": 30 },
+    { "id": "beard", "name": "Beard trim and line-up", "price": 1200, "minutes": 30 },
+    { "id": "cut_beard", "name": "Haircut + beard combo", "price": 3200, "minutes": 60 },
+    { "id": "shave", "name": "Hot towel shave", "price": 1800, "minutes": 30 },
+    { "id": "design", "name": "Design / part add-on", "price": 800, "minutes": 15 },
+    { "id": "locs", "name": "Locs retwist", "price": 5000, "minutes": 90 }
+  ],
+  "policies": [
+    "Walk-ins welcome, but booked clients get priority.",
+    "Please arrive 5 minutes early. After 15 minutes late the slot may be given away.",
+    "Cancel or reschedule at least 2 hours before your appointment.",
+    "We accept cash, debit/credit cards and Lynk.",
+    "Free parking at the back of the plaza."
+  ],
+  "faq": [
+    { "q": "Do you do house calls?", "a": "Yes, for events and weddings only, booked at least 3 days ahead. A team member quotes the price." },
+    { "q": "Do you sell products?", "a": "Yes: beard oil, wave pomade and edge control, from JMD 900." },
+    { "q": "Gift cards?", "a": "Yes, any amount from JMD 2,000, available in-store." }
+  ]
+}
