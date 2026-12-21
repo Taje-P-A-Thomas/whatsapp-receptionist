@@ -256,6 +256,7 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '50kb' }));
 app.use(express.static(path.join(__dirname, 'public'))); // local only: on Vercel, public/ is served by the CDN
+app.get('/api/ai-status', (req, res) => res.json({ ai: Boolean(process.env.ANTHROPIC_API_KEY) }));
 app.use(dataMiddleware());
 
 app.get('/api/business', (req, res) => {

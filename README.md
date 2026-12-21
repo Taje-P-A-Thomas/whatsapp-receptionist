@@ -19,6 +19,12 @@ Part of Tajé Thomas's AI portfolio. Powered by Claude.
 
 The demo uses a simulated WhatsApp chat in the browser. Connecting a real WhatsApp Business number is documented in [docs/WHATSAPP.md](docs/WHATSAPP.md).
 
+## Demo mode and shared interface
+
+- **Works without a key.** `GET /api/ai-status` tells the page whether `ANTHROPIC_API_KEY` is set. Without it, the header shows "Demo mode", a short note explains that the AI steps are paused, and any AI button opens a friendly explanation instead of a bare error.
+- **All 11 apps menu** in the header links every live demo in the portfolio.
+- **Polish:** a slow-moving light in the hero, cards that fade in and light up under the pointer, phone-safe layouts, and a footer linking the other apps. The shared files are `public/ui.js` and `public/base.css`.
+
 ## Run it locally
 
 ```bash
