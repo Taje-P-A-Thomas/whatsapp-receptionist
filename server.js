@@ -311,6 +311,7 @@ app.get('/api/owner', (req, res) => {
 });
 
 app.get('/health', (req, res) => res.json({ ok: true, app: APP_ID }));
+app.use(require('./lib/pages').notFound);
 app.use(errorHandler);
 
 // Idle chats (2 hours) are cleaned up by the session store.

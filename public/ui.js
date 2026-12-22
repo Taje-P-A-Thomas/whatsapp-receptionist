@@ -138,16 +138,35 @@
         (cur ? '<span class="app-here">Here</span>' : '') + '</a>';
     }).join('');
     wrap.innerHTML =
-      '<button class="app-switch-btn" type="button" aria-expanded="false" aria-haspopup="true">' +
+      '<button class="app-switch-btn" type="button" aria-expanded="false" aria-controls="appMenu" aria-label="Show all 11 apps in this portfolio">' +
       '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>' +
       '<span>All 11 apps</span></button>' +
-      '<div class="app-menu" role="menu"><div class="app-menu-head"><strong>Tajé Thomas AI Portfolio</strong><span>Eleven working AI systems, powered by Claude</span></div><div class="app-grid">' + items + '</div></div>';
+      '<nav class="app-menu" id="appMenu" aria-label="All apps in this portfolio"><div class="app-menu-head"><strong>Tajé Thomas AI Portfolio</strong><span>Eleven working AI systems, powered by Claude</span></div><div class="app-grid">' + items + '</div></nav>';
     right.insertBefore(wrap, right.firstChild);
     var btn = wrap.querySelector('.app-switch-btn');
     function set(open) { wrap.classList.toggle('open', open); btn.setAttribute('aria-expanded', String(open)); }
-    btn.addEventListener('click', function (e) { e.stopPropagation(); set(!wrap.classList.contains('open')); });
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = !wrap.classList.contains('open');
+      set(open);
+      if (open) { var first = wrap.querySelector('.app-item'); if (first) setTimeout(function () { first.focus(); }, 30); }
+    });
     document.addEventListener('click', function (e) { if (!wrap.contains(e.target)) set(false); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') set(false); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && wrap.classList.contains('open')) { set(false); btn.focus(); }
+    });
+    wrap.addEventListener('focusout', function (e) { if (e.relatedTarget && !wrap.contains(e.relatedTarget)) set(false); });
+  }
+
+  /* ---------- Skip link (keyboard and screen reader users) ---------- */
+  function buildSkipLink() {
+    var main = document.querySelector('main');
+    if (!main || document.querySelector('.skip-link')) return;
+    if (!main.id) main.id = 'main';
+    if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+    var a = document.createElement('a');
+    a.className = 'skip-link'; a.href = '#' + main.id; a.textContent = 'Skip to the app';
+    document.body.insertBefore(a, document.body.firstChild);
   }
 
   /* ---------- Footer ---------- */
@@ -190,7 +209,7 @@
 
   function init() {
     document.documentElement.classList.add('ui-ready');
-    if (!MINIMAL) { buildSwitcher(); buildFooter(); reveal(); spotlight(); }
+    if (!MINIMAL) { buildSkipLink(); buildSwitcher(); buildFooter(); reveal(); spotlight(); }
     checkAi();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
