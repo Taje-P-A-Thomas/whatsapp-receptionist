@@ -1,3 +1,5 @@
+/* Elements with the hidden attribute always stay hidden, whatever display a class gives them. */
+[hidden] { display: none !important; }
 /* Inter, self-hosted (SIL Open Font License, see inter-OFL.txt). One small variable file, no third-party request. */
 @font-face {
   font-family: "Inter";
@@ -74,6 +76,8 @@ h1, h2, h3 { letter-spacing: -.02em; }
 }
 .mark.sm { width: 22px; height: 22px; border-radius: 7px; font-size: 11px; vertical-align: middle; margin-right: 6px; }
 .nav-right { display: flex; align-items: center; gap: 10px; font-size: 13px; color: rgba(255,255,255,.7); }
+.live-pill { transition: opacity .2s; }
+html:not(.ai-known) .live-pill { opacity: 0; }
 .live-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); color: #fff; font-weight: 500; backdrop-filter: blur(6px); }
 .live-pill i { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 0 rgba(74,222,128,.6); animation: pulse 2s infinite; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(74,222,128,.55); } 70% { box-shadow: 0 0 0 8px rgba(74,222,128,0); } 100% { box-shadow: 0 0 0 0 rgba(74,222,128,0); } }

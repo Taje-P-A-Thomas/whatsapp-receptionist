@@ -5,7 +5,8 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const business = require('./business.json');
-const { MODEL, getClient, textOf, errorHandler } = require('./lib/claude');
+const { MODEL, getClient, textOf, errorHandler, useDemo, aiStatus, isLive } = require('./lib/claude');
+useDemo(require('./demo'));
 const { createStore, createSessions, dataMiddleware } = require('./lib/store');
 const { rateLimit } = require('./lib/ratelimit');
 const { report } = require('./lib/dashboard');
@@ -256,7 +257,7 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '50kb' }));
 app.use(express.static(path.join(__dirname, 'public'))); // local only: on Vercel, public/ is served by the CDN
-app.get('/api/ai-status', (req, res) => res.json({ ai: Boolean(process.env.ANTHROPIC_API_KEY) }));
+app.get('/api/ai-status', (req, res) => res.json(aiStatus()));
 app.use(dataMiddleware());
 
 app.get('/api/business', (req, res) => {
@@ -276,15 +277,19 @@ app.post('/api/chat', rateLimit(), async (req, res, next) => {
     if (!session) {
       session = { messages: [], phone: /^\+?[\d\s-]{7,20}$/.test(phone || '') ? phone : '+1 876 555 0199' };
       sessions.set(sessionId, session);
-      report(APP_ID, 'chat', {});
     }
+    // A conversation counts as new on its first answered message. A turn that fails is rolled
+    // back below, so it is never reported to the Automation Dashboard.
+    const firstTurn = !session.messages.some((m) => m.role === 'user' && typeof m.content === 'string');
     session.lastSeen = Date.now();
     session.messages.push({ role: 'user', content: text });
     trimHistory(session.messages);
 
     const before = session.messages.length;
     try {
-      res.json(await runAgent(session));
+      const out = await runAgent(session);
+      if (firstTurn) report(APP_ID, 'chat', {});
+      res.json(out);
     } catch (err) {
       session.messages.splice(before - 1); // roll back the failed turn so the chat stays valid
       throw err;
@@ -299,9 +304,53 @@ app.post('/api/reset', (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------- Sample owner data ----------
+// In sample mode (no API key) the owner view starts with a few realistic records instead of empty
+// lanes. Fixed ids keep it idempotent across instances. The three sample bookings are moved to the
+// next open days whenever there are no upcoming bookings, so the lane never goes stale.
+function nextOpenDays(count) {
+  const out = [];
+  let d = nowInShop().date;
+  for (let i = 0; i < 14 && out.length < count; i += 1) {
+    d = new Date(Date.parse(`${d}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
+    if (business.hours[weekdayOf(d)]) out.push(d);
+  }
+  return out;
+}
+function ensureSampleData() {
+  if (isLive()) return;
+  const data = db.data;
+  const hoursAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+  const today = nowInShop().date;
+  if (!data.bookings.some((b) => b.status === 'confirmed' && b.date >= today)) {
+    const [d1, d2] = nextOpenDays(2);
+    const samples = [
+      { id: 'CB-5EED02', customer: 'Andre Morgan', phone: '+1 876 555 7714', service: 'cut_beard', date: d2, time: '15:00', barber: 'Dwayne', notes: 'Keep the beard full, just shape the cheeks' },
+      { id: 'CB-5EED01', customer: 'Tanisha Brown', phone: '+1 876 555 6082', service: 'kids', date: d1, time: '13:30', barber: 'Shanice', notes: 'For her son Josiah (7). First cut at the shop' },
+      { id: 'CB-5EED00', customer: 'Jermaine Clarke', phone: '+1 876 555 2318', service: 'fade', date: d1, time: '10:00', barber: 'Marlon', notes: 'Low skin fade, number 2 on top' },
+    ];
+    for (const s of samples) {
+      const svc = business.services.find((x) => x.id === s.service);
+      const fields = { status: 'confirmed', customer: s.customer, phone: s.phone, service: svc.name, price: svc.price, minutes: svc.minutes, date: s.date, time: s.time, startMin: toMin(s.time), barber: s.barber, notes: s.notes, sample: true };
+      const existing = data.bookings.find((b) => b.id === s.id);
+      if (existing) Object.assign(existing, fields);
+      else db.push('bookings', { id: s.id, ...fields, createdAt: hoursAgo(20) }, 300);
+    }
+  }
+  if (!data.leads.length) {
+    db.push('leads', { id: 'sample-lead-1', name: 'Kerry-Ann Lewis', phone: '+1 876 555 5129', interest: 'Product order', details: 'Quantity: 10. Wants 10 tins of wave pomade and 6 bottles of beard oil for her brothers\' football team, pickup Friday after 4 PM.', createdAt: hoursAgo(26), sample: true });
+    db.push('leads', { id: 'sample-lead-2', name: 'Romario Grant', phone: '+1 876 555 4471', interest: 'House call for a wedding', details: 'Date: Saturday in mid-January. Group size: 6 (groom + 5 groomsmen). Venue near Hope Gardens, everyone ready by 1 PM. Asked for a quote.', createdAt: hoursAgo(3), sample: true });
+  }
+  if (!data.handoffs.length) {
+    db.push('handoffs', { id: 'sample-handoff-1', phone: '+1 876 555 8840', reason: 'Customer asked for a person', summary: 'Wants to know if Dwayne can stay past 8 PM on Friday for three friends after work. Needs a staff decision.', urgency: 'normal', createdAt: hoursAgo(5), sample: true });
+    db.push('handoffs', { id: 'sample-handoff-2', phone: '+1 876 555 3902', reason: 'Complaint', summary: 'Says his line-up on Sunday came out uneven and asks for a free touch-up this week. Polite but disappointed; please reply personally.', urgency: 'high', createdAt: hoursAgo(1.5), sample: true });
+  }
+}
+
 // Owner view. Public in the demo (fictional data). Set ADMIN_KEY to lock it: then call /api/owner?key=...
 app.get('/api/owner', (req, res) => {
   if (process.env.ADMIN_KEY && req.query.key !== process.env.ADMIN_KEY) return res.status(401).json({ error: 'Admin key required.' });
+  ensureSampleData();
   const today = nowInShop().date;
   res.json({
     bookings: db.data.bookings.filter((b) => b.status === 'confirmed' && b.date >= today).slice(0, 50),

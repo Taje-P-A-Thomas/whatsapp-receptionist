@@ -118,10 +118,41 @@
     page.insertBefore(b, page.firstChild);
   }
 
+  /* ---------- Sample mode: no key, but the app answers with pre-written sample results ---------- */
+  var sampleOn = false;
+  function setSample() {
+    if (sampleOn) return;
+    sampleOn = true;
+    document.documentElement.classList.add('ai-sample');
+    var pill = document.querySelector('.live-pill');
+    if (pill) { pill.classList.add('paused'); pill.innerHTML = '<i></i>Sample mode'; pill.title = 'AI results are pre-written samples until a Claude API key is connected'; }
+    if (MINIMAL) return;
+    if (document.querySelector('.ai-banner')) return;
+    try { if (sessionStorage.getItem('aiBannerHidden') === '1') return; } catch (e) { /* private mode */ }
+    var page = document.querySelector('.page') || document.querySelector('main');
+    if (!page) return;
+    var b = document.createElement('div');
+    b.className = 'ai-banner';
+    b.setAttribute('role', 'note');
+    b.innerHTML =
+      '<span class="ai-banner-icon" aria-hidden="true">✦</span>' +
+      '<div class="ai-banner-text"><strong>Sample mode.</strong> <span>Everything works end to end. The AI answers are realistic samples written for this demo, so live Claude replies switch on once an API key is connected.</span></div>' +
+      '<button type="button" class="ai-banner-x" aria-label="Hide this note">×</button>';
+    b.querySelector('.ai-banner-x').addEventListener('click', function () {
+      b.classList.add('out'); setTimeout(function () { b.remove(); }, 250);
+      try { sessionStorage.setItem('aiBannerHidden', '1'); } catch (e) { /* ignore */ }
+    });
+    page.insertBefore(b, page.firstChild);
+  }
+  window.uiSampleMode = function () { return sampleOn; };
+
+  function markKnown() { document.documentElement.classList.add('ai-known'); }
   function checkAi() {
+    var t = setTimeout(markKnown, 2500);
     nativeOrWindowFetch('/api/ai-status').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-      if (d && d.ai === false) setAiOff(true);
-    }).catch(function () {});
+      if (d && d.ai === false && d.demo) setSample();
+      else if (d && d.ai === false) setAiOff(true);
+    }).catch(function () {}).then(function () { clearTimeout(t); markKnown(); });
   }
   function nativeOrWindowFetch(u) { return window.fetch(u, { headers: { accept: 'application/json' } }); }
 
