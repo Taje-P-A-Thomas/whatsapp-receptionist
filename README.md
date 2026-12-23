@@ -6,7 +6,7 @@ Part of Tajé Thomas's AI portfolio. Powered by Claude.
 
 **Live demo:** https://taje-whatsapp-receptionist.vercel.app  
 **Portfolio pillar:** AI & Software Systems  
-**More of my work:** [all projects](https://github.com/tret234/Taje_P_A_Thomas_AI_Systems_Portfolio)
+**More of my work:** [all projects](https://github.com/Taje-P-A-Thomas/Taje_P_A_Thomas_AI_Systems_Portfolio)
 
 ![Screenshot](docs/screenshot.jpg)
 
