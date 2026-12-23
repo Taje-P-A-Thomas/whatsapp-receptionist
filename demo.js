@@ -367,8 +367,9 @@ function bookingStep(a, today) {
 }
 
 // ---------- the responder ----------
+const unstamp = (m) => (m.role === 'user' && typeof m.content === 'string' ? { ...m, content: m.content.replace(/^\[[^\]\n]*\]\n/, '') } : m); // drop the date/time line the server adds
 function respond(body) {
-  const messages = Array.isArray(body && body.messages) ? body.messages : [];
+  const messages = (Array.isArray(body && body.messages) ? body.messages : []).map(unstamp);
   const a = analyse(messages);
   const today = shopToday(body && body.system);
   const text = String(a.userText || '').trim();

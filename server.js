@@ -5,7 +5,7 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const business = require('./business.json');
-const { MODEL, getClient, textOf, errorHandler, useDemo, aiStatus, isLive } = require('./lib/claude');
+const { MODEL, getClient, textOf, errorHandler, useDemo, aiStatus, isLive, createTurn } = require('./lib/claude');
 useDemo(require('./demo'));
 const { createStore, createSessions, dataMiddleware } = require('./lib/store');
 const { rateLimit } = require('./lib/ratelimit');
@@ -200,11 +200,18 @@ function runTool(name, input, session, events) {
   }
 }
 
-function systemPrompt(session) {
+function stampedMessage(text) {
   const now = nowInShop();
+  return `[${prettyDate(now.date)} (${now.date}), shop time ${toTime(now.minutes)}]\n${text}`;
+}
+
+function systemPrompt(session) {
+  // Keep this text the same for the whole chat (no clock in it): Claude's earlier
+  // reasoning is only valid while the system prompt is unchanged. The time goes on
+  // each customer message instead (see stampedMessage).
   return `You are the WhatsApp assistant for ${business.name}, a barbershop in Kingston, Jamaica.
 
-Today is ${prettyDate(now.date)} (${now.date}), current shop time ${toTime(now.minutes)}. The customer's WhatsApp number is ${session.phone}.
+Each customer message starts with the shop's date and time when it was sent, in square brackets. The customer's WhatsApp number is ${session.phone}.
 
 HOW TO WRITE
 - This is WhatsApp: short, warm, natural messages (1-4 short lines). Friendly Jamaican warmth is welcome, but keep it clear and professional. Light emoji use is fine.
@@ -219,7 +226,7 @@ RULES
 - After booking, confirm: service, day, time, barber, price and the booking ID, plus one useful policy (arrive 5 minutes early).
 - Event, house-call or group requests: collect details and use capture_lead.
 - Complaints, refunds, angry customers or requests for a person: be kind, use handoff_to_human.
-- Resolve relative dates ("Saturday", "tomorrow") yourself using today's date.
+- Resolve relative dates ("Saturday", "tomorrow") yourself using the date on the latest customer message.
 
 BUSINESS INFO
 ${JSON.stringify(business, null, 2)}`;
@@ -230,12 +237,19 @@ function trimHistory(messages, max = 40) {
   messages.splice(0, messages.length - max);
   // Never start on an assistant turn or an orphaned tool_result.
   while (messages.length && !(messages[0].role === 'user' && typeof messages[0].content === 'string')) messages.shift();
+  // Turns kept after a trim lose their thinking blocks: Claude ties each one to the
+  // full history it was written with, so replaying it after the cut is rejected.
+  for (const m of messages) {
+    if (m.role === 'assistant' && Array.isArray(m.content)) {
+      m.content = m.content.filter((b) => b.type !== 'thinking' && b.type !== 'redacted_thinking');
+    }
+  }
 }
 
 async function runAgent(session) {
   const events = [];
   for (let step = 0; step < 6; step += 1) {
-    const resp = await getClient().messages.create({
+    const resp = await createTurn({
       model: MODEL,
       max_tokens: 1024,
       system: systemPrompt(session),
@@ -282,7 +296,7 @@ app.post('/api/chat', rateLimit(), async (req, res, next) => {
     // back below, so it is never reported to the Automation Dashboard.
     const firstTurn = !session.messages.some((m) => m.role === 'user' && typeof m.content === 'string');
     session.lastSeen = Date.now();
-    session.messages.push({ role: 'user', content: text });
+    session.messages.push({ role: 'user', content: stampedMessage(text) });
     trimHistory(session.messages);
 
     const before = session.messages.length;
