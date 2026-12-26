@@ -1,5 +1,5 @@
 {
-  "name": "taje-whatsapp-receptionist",
+  "name": "whatsapp-receptionist",
   "version": "1.0.0",
   "private": true,
   "description": "AI WhatsApp receptionist demo: answers FAQs, checks availability and books appointments with Claude tool use",
