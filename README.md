@@ -18,6 +18,7 @@ Part of Tajé Thomas's AI portfolio. Powered by Claude.
 - Bookings, leads and handoffs are saved in Postgres (Neon). Each chat is saved too, so a conversation carries on whichever Vercel instance answers next.
 
 The demo uses a simulated WhatsApp chat in the browser. Connecting a real WhatsApp Business number is documented in [docs/WHATSAPP.md](docs/WHATSAPP.md).
+- The owner view always opens on sample bookings, leads and hand-offs; Upcoming only lists appointments that haven't started yet (Kingston time), soonest first. Visitors' test records clear at midnight.
 
 ## Demo mode and shared interface
 

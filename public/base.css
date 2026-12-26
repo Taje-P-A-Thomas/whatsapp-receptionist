@@ -14,7 +14,7 @@
 :root {
   --ink: #0f1424;
   --ink-2: #454e63;
-  --ink-3: #7a8397;
+  --ink-3: #5f6880;
   --line: #e6e8ef;
   --line-2: #eef0f5;
   --bg: #f5f6fa;
@@ -41,7 +41,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); }
 body { min-height: 100vh; display: flex; flex-direction: column; line-height: 1.5; }
-a { color: var(--brand); text-decoration: none; }
+a { color: var(--brand-2); text-decoration: none; }
 a:hover { text-decoration: underline; }
 button { font: inherit; cursor: pointer; }
 input, textarea, select { font: inherit; color: inherit; }
@@ -102,7 +102,7 @@ html:not(.ai-known) .live-pill { opacity: 0; }
 .btn {
   display: inline-flex; align-items: center; gap: 8px; justify-content: center; white-space: nowrap;
   border: 1px solid transparent; border-radius: 12px; padding: 10px 16px; font-weight: 600; font-size: 14px; letter-spacing: -.005em;
-  color: #fff; background: linear-gradient(180deg, color-mix(in srgb, var(--brand) 88%, #fff) 0%, var(--brand) 100%);
+  color: #fff; background: linear-gradient(180deg, color-mix(in srgb, var(--brand-2) 88%, var(--brand)) 0%, var(--brand-2) 100%);
   box-shadow: 0 1px 2px rgba(15,20,36,.12), 0 4px 14px color-mix(in srgb, var(--brand) 28%, transparent), inset 0 1px 0 rgba(255,255,255,.18);
   transition: transform .15s var(--ease), box-shadow .2s var(--ease), background .2s, opacity .15s;
 }
@@ -342,3 +342,19 @@ body {
 .skip-link:focus { transform: none; outline: 3px solid var(--brand); outline-offset: 2px; }
 main[tabindex="-1"]:focus { outline: none; }
 .app-item:focus-visible, .foot-chips a:focus-visible, .app-switch-btn:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+/* ---------- Accessibility and phone guards ----------
+   Text colours above meet WCAG AA (4.5:1). On touch screens every control is at least 44px tall,
+   and nothing can push the page wider than a 390px phone. */
+img, video, canvas, svg, iframe { max-width: 100%; }
+pre, code { white-space: pre-wrap; overflow-wrap: anywhere; }
+table { max-width: 100%; }
+body { overflow-wrap: break-word; }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--brand-2) 70%, transparent); outline-offset: 2px; }
+@media (pointer: coarse) {
+  .btn, .btn.small, button, select, .field input, .field select { min-height: 44px; }
+  .chip, .tab, [role="tab"] { min-height: 44px; }
+}
+@media (max-width: 480px) {
+  html, body { overflow-x: hidden; }
+}

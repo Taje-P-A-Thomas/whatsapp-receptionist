@@ -5,7 +5,7 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const business = require('./business.json');
-const { MODEL, getClient, textOf, errorHandler, useDemo, aiStatus, isLive, createTurn } = require('./lib/claude');
+const { MODEL, getClient, textOf, errorHandler, useDemo, aiStatus, createTurn } = require('./lib/claude');
 useDemo(require('./demo'));
 const { createStore, createSessions, dataMiddleware } = require('./lib/store');
 const { rateLimit } = require('./lib/ratelimit');
@@ -13,7 +13,8 @@ const { report } = require('./lib/dashboard');
 
 const APP_ID = 'whatsapp-receptionist';
 const PORT = process.env.PORT || 3001;
-const db = createStore('receptionist', { bookings: [], leads: [], handoffs: [] });
+// Visitors' test bookings, leads and hand-offs clear at midnight (Jamaica time); the samples stay.
+const db = createStore('receptionist', { bookings: [], leads: [], handoffs: [] }, { daily: ['bookings', 'leads', 'handoffs'] });
 const sessions = createSessions(APP_ID); // sessionId -> { messages, phone, lastSeen }, saved in Postgres
 
 // ---------- Time helpers (all in the shop's timezone) ----------
@@ -177,8 +178,7 @@ function runTool(name, input, session, events) {
       return { ok: true, cancelled: b.id };
     }
     case 'list_my_bookings': {
-      const today = nowInShop().date;
-      const mine = db.data.bookings.filter((b) => b.phone === session.phone && b.status === 'confirmed' && b.date >= today);
+      const mine = db.data.bookings.filter((b) => b.phone === session.phone && isUpcoming(b));
       return { bookings: mine.map((b) => ({ id: b.id, service: b.service, day: prettyDate(b.date), time: b.time, barber: b.barber })) };
     }
     case 'capture_lead': {
@@ -319,9 +319,9 @@ app.post('/api/reset', (req, res) => {
 });
 
 // ---------- Sample owner data ----------
-// In sample mode (no API key) the owner view starts with a few realistic records instead of empty
-// lanes. Fixed ids keep it idempotent across instances. The three sample bookings are moved to the
-// next open days whenever there are no upcoming bookings, so the lane never goes stale.
+// The owner view always holds a few realistic sample records (marked sample: true), so a first visit
+// never lands on empty lanes. Fixed ids keep it idempotent across instances. Whenever a sample booking
+// has gone by, the three are moved to the next open days, so the Upcoming lane never goes stale.
 function nextOpenDays(count) {
   const out = [];
   let d = nowInShop().date;
@@ -331,45 +331,52 @@ function nextOpenDays(count) {
   }
   return out;
 }
+// Upcoming = starts later than now in the shop's own time zone (a cut at 10 AM is gone by 10:01 AM Kingston time).
+function isUpcoming(b, now = nowInShop()) {
+  if (b.status !== 'confirmed') return false;
+  const start = Number.isFinite(b.startMin) ? b.startMin : toMin(b.time || '00:00');
+  return b.date > now.date || (b.date === now.date && start > now.minutes);
+}
+const SAMPLE_BOOKINGS = [
+  { id: 'CB-5EED02', customer: 'Andre Morgan', phone: '+1 876 555 7714', service: 'cut_beard', day: 1, time: '15:00', barber: 'Dwayne', notes: 'Keep the beard full, just shape the cheeks' },
+  { id: 'CB-5EED01', customer: 'Tanisha Brown', phone: '+1 876 555 6082', service: 'kids', day: 0, time: '13:30', barber: 'Shanice', notes: 'For her son Josiah (7). First cut at the shop' },
+  { id: 'CB-5EED00', customer: 'Jermaine Clarke', phone: '+1 876 555 2318', service: 'fade', day: 0, time: '10:00', barber: 'Marlon', notes: 'Low skin fade, number 2 on top' },
+];
 function ensureSampleData() {
-  if (isLive()) return;
+  if (process.env.SAMPLE_DATA === '0') return;
   const data = db.data;
   const hoursAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
-  const today = nowInShop().date;
-  if (!data.bookings.some((b) => b.status === 'confirmed' && b.date >= today)) {
-    const [d1, d2] = nextOpenDays(2);
-    const samples = [
-      { id: 'CB-5EED02', customer: 'Andre Morgan', phone: '+1 876 555 7714', service: 'cut_beard', date: d2, time: '15:00', barber: 'Dwayne', notes: 'Keep the beard full, just shape the cheeks' },
-      { id: 'CB-5EED01', customer: 'Tanisha Brown', phone: '+1 876 555 6082', service: 'kids', date: d1, time: '13:30', barber: 'Shanice', notes: 'For her son Josiah (7). First cut at the shop' },
-      { id: 'CB-5EED00', customer: 'Jermaine Clarke', phone: '+1 876 555 2318', service: 'fade', date: d1, time: '10:00', barber: 'Marlon', notes: 'Low skin fade, number 2 on top' },
-    ];
-    for (const s of samples) {
+  const now = nowInShop();
+  const current = SAMPLE_BOOKINGS.map((s) => data.bookings.find((b) => b.id === s.id));
+  if (current.some((b) => !b || !isUpcoming(b, now))) {
+    const days = nextOpenDays(2);
+    for (const s of SAMPLE_BOOKINGS) {
       const svc = business.services.find((x) => x.id === s.service);
-      const fields = { status: 'confirmed', customer: s.customer, phone: s.phone, service: svc.name, price: svc.price, minutes: svc.minutes, date: s.date, time: s.time, startMin: toMin(s.time), barber: s.barber, notes: s.notes, sample: true };
+      const date = days[s.day] || days[0];
+      const fields = { status: 'confirmed', customer: s.customer, phone: s.phone, service: svc.name, price: svc.price, minutes: svc.minutes, date, time: s.time, startMin: toMin(s.time), barber: s.barber, notes: s.notes, sample: true };
       const existing = data.bookings.find((b) => b.id === s.id);
       if (existing) Object.assign(existing, fields);
       else db.push('bookings', { id: s.id, ...fields, createdAt: hoursAgo(20) }, 300);
     }
   }
-  if (!data.leads.length) {
-    db.push('leads', { id: 'sample-lead-1', name: 'Kerry-Ann Lewis', phone: '+1 876 555 5129', interest: 'Product order', details: 'Quantity: 10. Wants 10 tins of wave pomade and 6 bottles of beard oil for her brothers\' football team, pickup Friday after 4 PM.', createdAt: hoursAgo(26), sample: true });
-    db.push('leads', { id: 'sample-lead-2', name: 'Romario Grant', phone: '+1 876 555 4471', interest: 'House call for a wedding', details: 'Date: Saturday in mid-January. Group size: 6 (groom + 5 groomsmen). Venue near Hope Gardens, everyone ready by 1 PM. Asked for a quote.', createdAt: hoursAgo(3), sample: true });
-  }
-  if (!data.handoffs.length) {
-    db.push('handoffs', { id: 'sample-handoff-1', phone: '+1 876 555 8840', reason: 'Customer asked for a person', summary: 'Wants to know if Dwayne can stay past 8 PM on Friday for three friends after work. Needs a staff decision.', urgency: 'normal', createdAt: hoursAgo(5), sample: true });
-    db.push('handoffs', { id: 'sample-handoff-2', phone: '+1 876 555 3902', reason: 'Complaint', summary: 'Says his line-up on Sunday came out uneven and asks for a free touch-up this week. Polite but disappointed; please reply personally.', urgency: 'high', createdAt: hoursAgo(1.5), sample: true });
-  }
+  const ensure = (list, item) => { if (!data[list].some((x) => x.id === item.id)) { data[list].push(item); } };
+  ensure('leads', { id: 'sample-lead-1', name: 'Kerry-Ann Lewis', phone: '+1 876 555 5129', interest: 'Product order', details: 'Quantity: 10. Wants 10 tins of wave pomade and 6 bottles of beard oil for her brothers\' football team, pickup Friday after 4 PM.', createdAt: hoursAgo(26), sample: true });
+  ensure('leads', { id: 'sample-lead-2', name: 'Romario Grant', phone: '+1 876 555 4471', interest: 'House call for a wedding', details: 'Date: Saturday in mid-January. Group size: 6 (groom + 5 groomsmen). Venue near Hope Gardens, everyone ready by 1 PM. Asked for a quote.', createdAt: hoursAgo(3), sample: true });
+  ensure('handoffs', { id: 'sample-handoff-1', phone: '+1 876 555 8840', reason: 'Customer asked for a person', summary: 'Wants to know if Dwayne can stay past 8 PM on Friday for three friends after work. Needs a staff decision.', urgency: 'normal', createdAt: hoursAgo(5), sample: true });
+  ensure('handoffs', { id: 'sample-handoff-2', phone: '+1 876 555 3902', reason: 'Complaint', summary: 'Says his line-up on Sunday came out uneven and asks for a free touch-up this week. Polite but disappointed; please reply personally.', urgency: 'high', createdAt: hoursAgo(1.5), sample: true });
 }
 
 // Owner view. Public in the demo (fictional data). Set ADMIN_KEY to lock it: then call /api/owner?key=...
 app.get('/api/owner', (req, res) => {
   if (process.env.ADMIN_KEY && req.query.key !== process.env.ADMIN_KEY) return res.status(401).json({ error: 'Admin key required.' });
   ensureSampleData();
-  const today = nowInShop().date;
+  const now = nowInShop();
+  const newest = (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
   res.json({
-    bookings: db.data.bookings.filter((b) => b.status === 'confirmed' && b.date >= today).slice(0, 50),
-    leads: db.data.leads.slice(0, 30),
-    handoffs: db.data.handoffs.slice(0, 30),
+    bookings: db.data.bookings.filter((b) => isUpcoming(b, now))
+      .sort((a, b) => a.date.localeCompare(b.date) || (a.startMin || 0) - (b.startMin || 0)).slice(0, 50),
+    leads: [...db.data.leads].sort(newest).slice(0, 30),
+    handoffs: [...db.data.handoffs].sort(newest).slice(0, 30),
   });
 });
 
