@@ -1,5 +1,7 @@
 # WhatsApp AI Receptionist
 
+![CI](https://github.com/Taje-P-A-Thomas/whatsapp-receptionist/actions/workflows/ci.yml/badge.svg)
+
 A 24/7 receptionist for Crown & Blade Barbershop in Kingston (fictional). Customers chat in a WhatsApp-style window; Claude answers questions, checks real availability, books and cancels appointments, captures leads for special requests, and hands off to a person when needed. The owner sees bookings, leads and handoffs update live beside the chat.
 
 Part of Tajé Thomas's AI portfolio. Powered by Claude.
@@ -68,3 +70,8 @@ Import this repository into Vercel as a new project and leave **Root Directory**
 | **Languages** | JavaScript, HTML, CSS, SQL |
 | **Tools** | Node.js 24, Express 5, Anthropic SDK (Claude API), Neon Postgres (pg), Vercel Functions, Claude tool use |
 | **Architecture** | WhatsApp-style chat UI (HTML, CSS, JavaScript) → Express 5 API on Vercel Functions → Claude with six booking tools (check availability, book, cancel, list, capture lead, hand off) → Neon Postgres (bookings, leads, sessions) → live owner view and dashboard feed |
+
+## Checks
+
+- `npm run lint` and `npm run format:check`: ESLint and Prettier
+- `npm test`: unit tests, plus the end-to-end smoke test when `TEST_DATABASE_URL` points at an empty Postgres database (CI runs it on Postgres 16)
