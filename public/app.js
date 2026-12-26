@@ -7,23 +7,32 @@ let busy = false;
 function storage(key, fallback) {
   try {
     let v = localStorage.getItem(key);
-    if (!v) { v = fallback(); localStorage.setItem(key, v); }
+    if (!v) {
+      v = fallback();
+      localStorage.setItem(key, v);
+    }
     return v;
-  } catch { return fallback(); }
+  } catch {
+    return fallback();
+  }
 }
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 let sessionId = storage('cb-session', newId);
 const phone = storage('cb-phone', () => `+1 876 555 ${String(Math.floor(1000 + Math.random() * 8999))}`);
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = (s) =>
+  String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 // WhatsApp-style formatting: *bold* _italic_ ~strike~
-const waFormat = (s) => esc(s)
-  .replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>')
-  .replace(/(^|\W)_([^_\n]+)_(?=\W|$)/g, '$1<em>$2</em>')
-  .replace(/~([^~\n]+)~/g, '<s>$1</s>');
+const waFormat = (s) =>
+  esc(s)
+    .replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>')
+    .replace(/(^|\W)_([^_\n]+)_(?=\W|$)/g, '$1<em>$2</em>')
+    .replace(/~([^~\n]+)~/g, '<s>$1</s>');
 const clock = () => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
-function scrollDown() { chat.scrollTop = chat.scrollHeight; }
+function scrollDown() {
+  chat.scrollTop = chat.scrollHeight;
+}
 function addMsg(text, dir) {
   const el = document.createElement('div');
   el.className = `msg ${dir}`;
@@ -44,7 +53,8 @@ function typing(on) {
   statusEl.textContent = on ? 'typing...' : 'online';
   if (!on) return;
   const el = document.createElement('div');
-  el.className = 'typing'; el.id = 'typing';
+  el.className = 'typing';
+  el.id = 'typing';
   el.innerHTML = '<i></i><i></i><i></i>';
   chat.appendChild(el);
   scrollDown();
@@ -79,14 +89,23 @@ async function send(text) {
   }
 }
 
-form.addEventListener('submit', (e) => { e.preventDefault(); send(input.value); });
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  send(input.value);
+});
 document.getElementById('chips').addEventListener('click', (e) => {
   if (e.target.tagName === 'BUTTON') send(e.target.textContent);
 });
 document.getElementById('resetBtn').addEventListener('click', async () => {
-  await fetch('/api/reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId }) });
+  await fetch('/api/reset', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId }),
+  });
   sessionId = newId();
-  try { localStorage.setItem('cb-session', sessionId); } catch {}
+  try {
+    localStorage.setItem('cb-session', sessionId);
+  } catch {}
   chat.innerHTML = '<div class="sys-note">New chat started.</div>';
   greet();
 });
@@ -94,14 +113,28 @@ document.getElementById('resetBtn').addEventListener('click', async () => {
 // ----- Owner view -----
 let seen = new Set();
 function render(listEl, items, tpl, emptyText) {
-  if (!items.length) { listEl.innerHTML = `<div class="empty">${emptyText}</div>`; return; }
-  listEl.innerHTML = items.map((it) => {
-    const isNew = seen.size && !seen.has(it.id);
-    return `<div class="item${isNew ? ' new' : ''}">${tpl(it)}</div>`;
-  }).join('');
+  if (!items.length) {
+    listEl.innerHTML = `<div class="empty">${emptyText}</div>`;
+    return;
+  }
+  listEl.innerHTML = items
+    .map((it) => {
+      const isNew = seen.size && !seen.has(it.id);
+      return `<div class="item${isNew ? ' new' : ''}">${tpl(it)}</div>`;
+    })
+    .join('');
 }
-const fmtDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-const ago = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : `${Math.round(m / 60)}h ago`; };
+const fmtDate = (d) =>
+  new Date(`${d}T12:00:00Z`).toLocaleDateString([], {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+const ago = (iso) => {
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : `${Math.round(m / 60)}h ago`;
+};
 
 async function loadOwner() {
   try {
@@ -109,20 +142,38 @@ async function loadOwner() {
     const key = new URLSearchParams(location.search).get('key');
     const res = await fetch(`/api/owner${key ? `?key=${encodeURIComponent(key)}` : ''}`);
     if (!res.ok) {
-      ['bookings', 'leads', 'handoffs'].forEach((id) => { document.getElementById(id).innerHTML = '<div class="empty">Locked. Open this page with ?key=YOUR_ADMIN_KEY to see it.</div>'; });
+      ['bookings', 'leads', 'handoffs'].forEach((id) => {
+        document.getElementById(id).innerHTML =
+          '<div class="empty">Locked. Open this page with ?key=YOUR_ADMIN_KEY to see it.</div>';
+      });
       return;
     }
     const d = await res.json();
-    render(document.getElementById('bookings'), d.bookings, (b) => `
+    render(
+      document.getElementById('bookings'),
+      d.bookings,
+      (b) => `
       <div class="row"><strong>${esc(b.customer)}</strong><span class="pill ok">${esc(b.id)}</span></div>
       <div>${esc(b.service)} · JMD ${Number(b.price).toLocaleString()}</div>
-      <div class="muted">${fmtDate(b.date)} at ${esc(b.time)} · ${esc(b.barber)} · ${esc(b.phone)}</div>`, 'No bookings yet. Try booking a cut.');
-    render(document.getElementById('leads'), d.leads, (l) => `
+      <div class="muted">${fmtDate(b.date)} at ${esc(b.time)} · ${esc(b.barber)} · ${esc(b.phone)}</div>`,
+      'No bookings yet. Try booking a cut.',
+    );
+    render(
+      document.getElementById('leads'),
+      d.leads,
+      (l) => `
       <div class="row"><strong>${esc(l.name || 'Unknown')}</strong><span class="muted">${ago(l.createdAt)}</span></div>
-      <div>${esc(l.interest)}</div><div class="muted">${esc(l.details)}</div>`, 'No leads yet.');
-    render(document.getElementById('handoffs'), d.handoffs, (h) => `
+      <div>${esc(l.interest)}</div><div class="muted">${esc(l.details)}</div>`,
+      'No leads yet.',
+    );
+    render(
+      document.getElementById('handoffs'),
+      d.handoffs,
+      (h) => `
       <div class="row"><strong>${esc(h.reason)}</strong><span class="pill ${h.urgency === 'high' ? 'bad' : 'warn'}">${esc(h.urgency)}</span></div>
-      <div>${esc(h.summary)}</div><div class="muted">${esc(h.phone)} · ${ago(h.createdAt)}</div>`, 'Nothing needs a human right now.');
+      <div>${esc(h.summary)}</div><div class="muted">${esc(h.phone)} · ${ago(h.createdAt)}</div>`,
+      'Nothing needs a human right now.',
+    );
     seen = new Set([...d.bookings, ...d.leads, ...d.handoffs].map((x) => x.id));
   } catch {}
 }
@@ -130,6 +181,9 @@ loadOwner();
 setInterval(loadOwner, 8000);
 
 function greet() {
-  addMsg('Hi! 👋 Welcome to *Crown & Blade Barbershop*. I can share prices, check times and book you in. How can I help?', 'in');
+  addMsg(
+    'Hi! 👋 Welcome to *Crown & Blade Barbershop*. I can share prices, check times and book you in. How can I help?',
+    'in',
+  );
 }
 greet();

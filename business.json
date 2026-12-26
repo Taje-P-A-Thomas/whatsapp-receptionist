@@ -38,7 +38,10 @@
     "Free parking at the back of the plaza."
   ],
   "faq": [
-    { "q": "Do you do house calls?", "a": "Yes, for events and weddings only, booked at least 3 days ahead. A team member quotes the price." },
+    {
+      "q": "Do you do house calls?",
+      "a": "Yes, for events and weddings only, booked at least 3 days ahead. A team member quotes the price."
+    },
     { "q": "Do you sell products?", "a": "Yes: beard oil, wave pomade and edge control, from JMD 900." },
     { "q": "Gift cards?", "a": "Yes, any amount from JMD 2,000, available in-store." }
   ]

@@ -14,36 +14,64 @@ const { report } = require('./lib/dashboard');
 const APP_ID = 'whatsapp-receptionist';
 const PORT = process.env.PORT || 3001;
 // Visitors' test bookings, leads and hand-offs clear at midnight (Jamaica time); the samples stay.
-const db = createStore('receptionist', { bookings: [], leads: [], handoffs: [] }, { daily: ['bookings', 'leads', 'handoffs'] });
+const db = createStore(
+  'receptionist',
+  { bookings: [], leads: [], handoffs: [] },
+  { daily: ['bookings', 'leads', 'handoffs'] },
+);
 const sessions = createSessions(APP_ID); // sessionId -> { messages, phone, lastSeen }, saved in Postgres
 
 // ---------- Time helpers (all in the shop's timezone) ----------
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const toMin = (t) => {
+  const [h, m] = t.split(':').map(Number);
+  return h * 60 + m;
+};
 const toTime = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 function nowInShop() {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-CA', {
-      timeZone: business.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-    }).formatToParts(new Date()).map((p) => [p.type, p.value]),
+      timeZone: business.timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(new Date())
+      .map((p) => [p.type, p.value]),
   );
   return { date: `${parts.year}-${parts.month}-${parts.day}`, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
 }
 const weekdayOf = (date) => DAYS[new Date(`${date}T12:00:00Z`).getUTCDay()];
-const prettyDate = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-JM', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const prettyDate = (date) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString('en-JM', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  });
 
 function findService(idOrName = '') {
   const q = String(idOrName).toLowerCase().trim();
   if (!q) return undefined;
-  return business.services.find((s) => s.id === q || s.name.toLowerCase() === q)
-    || business.services.find((s) => s.name.toLowerCase().includes(q) || q.includes(s.id));
+  return (
+    business.services.find((s) => s.id === q || s.name.toLowerCase() === q) ||
+    business.services.find((s) => s.name.toLowerCase().includes(q) || q.includes(s.id))
+  );
 }
 
 function barberBusy(barber, date, start, minutes) {
-  return db.data.bookings.some((b) => b.status === 'confirmed' && b.barber === barber && b.date === date
-    && start < b.startMin + b.minutes && b.startMin < start + minutes);
+  return db.data.bookings.some(
+    (b) =>
+      b.status === 'confirmed' &&
+      b.barber === barber &&
+      b.date === date &&
+      start < b.startMin + b.minutes &&
+      b.startMin < start + minutes,
+  );
 }
 
 function freeSlots(date, service, barberName) {
@@ -55,7 +83,8 @@ function freeSlots(date, service, barberName) {
   const barbers = barberName
     ? business.barbers.filter((b) => b.name.toLowerCase() === String(barberName).toLowerCase()).map((b) => b.name)
     : business.barbers.map((b) => b.name);
-  if (!barbers.length) return { error: `No barber named ${barberName}. Barbers: ${business.barbers.map((b) => b.name).join(', ')}` };
+  if (!barbers.length)
+    return { error: `No barber named ${barberName}. Barbers: ${business.barbers.map((b) => b.name).join(', ')}` };
   const slots = [];
   for (let t = toMin(hours[0]); t + service.minutes <= toMin(hours[1]); t += business.slotMinutes) {
     if (date === now.date && t <= now.minutes + 30) continue; // need 30 min notice
@@ -82,7 +111,8 @@ const tools = [
   },
   {
     name: 'book_appointment',
-    description: 'Book a confirmed appointment. Only call after the customer has agreed to the exact service, date and time and given their name.',
+    description:
+      'Book a confirmed appointment. Only call after the customer has agreed to the exact service, date and time and given their name.',
     input_schema: {
       type: 'object',
       properties: {
@@ -108,7 +138,8 @@ const tools = [
   },
   {
     name: 'capture_lead',
-    description: 'Save an enquiry the shop should follow up on (e.g. house call, event, group booking, product order) when it cannot be completed in chat.',
+    description:
+      'Save an enquiry the shop should follow up on (e.g. house call, event, group booking, product order) when it cannot be completed in chat.',
     input_schema: {
       type: 'object',
       properties: {
@@ -121,7 +152,8 @@ const tools = [
   },
   {
     name: 'handoff_to_human',
-    description: 'Flag the chat for a staff member: complaints, refunds, angry customers, anything you cannot answer from the business info, or when the customer asks for a person.',
+    description:
+      'Flag the chat for a staff member: complaints, refunds, angry customers, anything you cannot answer from the business info, or when the customer asks for a person.',
     input_schema: {
       type: 'object',
       properties: {
@@ -147,7 +179,15 @@ function runTool(name, input, session, events) {
       const avail = freeSlots(input.date, service, input.barber);
       if (avail.error || avail.closed) return { error: avail.error || avail.note };
       const slot = avail.slots.find((s) => s.time === input.time);
-      if (!slot) return { error: `${input.time} is not available. Open times: ${avail.slots.slice(0, 12).map((s) => s.time).join(', ') || 'none'}` };
+      if (!slot)
+        return {
+          error: `${input.time} is not available. Open times: ${
+            avail.slots
+              .slice(0, 12)
+              .map((s) => s.time)
+              .join(', ') || 'none'
+          }`,
+        };
       const booking = {
         id: `CB-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
         status: 'confirmed',
@@ -164,12 +204,17 @@ function runTool(name, input, session, events) {
         createdAt: new Date().toISOString(),
       };
       db.push('bookings', booking, 300);
-      events.push({ type: 'booking', text: `Booked ${booking.service}, ${prettyDate(booking.date)} ${booking.time} with ${booking.barber} (${booking.id})` });
+      events.push({
+        type: 'booking',
+        text: `Booked ${booking.service}, ${prettyDate(booking.date)} ${booking.time} with ${booking.barber} (${booking.id})`,
+      });
       report(APP_ID, 'booking', { service: booking.service, value: booking.price });
       return { ok: true, booking: { ...booking, day: prettyDate(booking.date) } };
     }
     case 'cancel_appointment': {
-      const b = db.data.bookings.find((x) => x.id === input.booking_id && x.phone === session.phone && x.status === 'confirmed');
+      const b = db.data.bookings.find(
+        (x) => x.id === input.booking_id && x.phone === session.phone && x.status === 'confirmed',
+      );
       if (!b) return { error: 'No matching upcoming booking for this customer.' };
       b.status = 'cancelled';
       db.save();
@@ -179,17 +224,39 @@ function runTool(name, input, session, events) {
     }
     case 'list_my_bookings': {
       const mine = db.data.bookings.filter((b) => b.phone === session.phone && isUpcoming(b));
-      return { bookings: mine.map((b) => ({ id: b.id, service: b.service, day: prettyDate(b.date), time: b.time, barber: b.barber })) };
+      return {
+        bookings: mine.map((b) => ({
+          id: b.id,
+          service: b.service,
+          day: prettyDate(b.date),
+          time: b.time,
+          barber: b.barber,
+        })),
+      };
     }
     case 'capture_lead': {
-      const lead = { id: crypto.randomUUID(), name: String(input.name || ''), phone: session.phone, interest: String(input.interest), details: String(input.details || ''), createdAt: new Date().toISOString() };
+      const lead = {
+        id: crypto.randomUUID(),
+        name: String(input.name || ''),
+        phone: session.phone,
+        interest: String(input.interest),
+        details: String(input.details || ''),
+        createdAt: new Date().toISOString(),
+      };
       db.push('leads', lead);
       events.push({ type: 'lead', text: `Lead saved: ${lead.interest}` });
       report(APP_ID, 'lead', { interest: lead.interest });
       return { ok: true };
     }
     case 'handoff_to_human': {
-      const h = { id: crypto.randomUUID(), phone: session.phone, reason: String(input.reason), summary: String(input.summary), urgency: input.urgency || 'normal', createdAt: new Date().toISOString() };
+      const h = {
+        id: crypto.randomUUID(),
+        phone: session.phone,
+        reason: String(input.reason),
+        summary: String(input.summary),
+        urgency: input.urgency || 'normal',
+        createdAt: new Date().toISOString(),
+      };
       db.push('handoffs', h);
       events.push({ type: 'handoff', text: 'Chat flagged for a team member' });
       report(APP_ID, 'handoff', { urgency: h.urgency });
@@ -260,7 +327,11 @@ async function runAgent(session) {
     if (resp.stop_reason !== 'tool_use') return { reply: textOf(resp), events };
     const results = resp.content
       .filter((b) => b.type === 'tool_use')
-      .map((b) => ({ type: 'tool_result', tool_use_id: b.id, content: JSON.stringify(runTool(b.name, b.input || {}, session, events)) }));
+      .map((b) => ({
+        type: 'tool_result',
+        tool_use_id: b.id,
+        content: JSON.stringify(runTool(b.name, b.input || {}, session, events)),
+      }));
     session.messages.push({ role: 'user', content: results });
   }
   return { reply: 'Give me one moment, a team member will follow up with you shortly. 🙏', events };
@@ -338,9 +409,36 @@ function isUpcoming(b, now = nowInShop()) {
   return b.date > now.date || (b.date === now.date && start > now.minutes);
 }
 const SAMPLE_BOOKINGS = [
-  { id: 'CB-5EED02', customer: 'Andre Morgan', phone: '+1 876 555 7714', service: 'cut_beard', day: 1, time: '15:00', barber: 'Dwayne', notes: 'Keep the beard full, just shape the cheeks' },
-  { id: 'CB-5EED01', customer: 'Tanisha Brown', phone: '+1 876 555 6082', service: 'kids', day: 0, time: '13:30', barber: 'Shanice', notes: 'For her son Josiah (7). First cut at the shop' },
-  { id: 'CB-5EED00', customer: 'Jermaine Clarke', phone: '+1 876 555 2318', service: 'fade', day: 0, time: '10:00', barber: 'Marlon', notes: 'Low skin fade, number 2 on top' },
+  {
+    id: 'CB-5EED02',
+    customer: 'Andre Morgan',
+    phone: '+1 876 555 7714',
+    service: 'cut_beard',
+    day: 1,
+    time: '15:00',
+    barber: 'Dwayne',
+    notes: 'Keep the beard full, just shape the cheeks',
+  },
+  {
+    id: 'CB-5EED01',
+    customer: 'Tanisha Brown',
+    phone: '+1 876 555 6082',
+    service: 'kids',
+    day: 0,
+    time: '13:30',
+    barber: 'Shanice',
+    notes: 'For her son Josiah (7). First cut at the shop',
+  },
+  {
+    id: 'CB-5EED00',
+    customer: 'Jermaine Clarke',
+    phone: '+1 876 555 2318',
+    service: 'fade',
+    day: 0,
+    time: '10:00',
+    barber: 'Marlon',
+    notes: 'Low skin fade, number 2 on top',
+  },
 ];
 function ensureSampleData() {
   if (process.env.SAMPLE_DATA === '0') return;
@@ -353,28 +451,84 @@ function ensureSampleData() {
     for (const s of SAMPLE_BOOKINGS) {
       const svc = business.services.find((x) => x.id === s.service);
       const date = days[s.day] || days[0];
-      const fields = { status: 'confirmed', customer: s.customer, phone: s.phone, service: svc.name, price: svc.price, minutes: svc.minutes, date, time: s.time, startMin: toMin(s.time), barber: s.barber, notes: s.notes, sample: true };
+      const fields = {
+        status: 'confirmed',
+        customer: s.customer,
+        phone: s.phone,
+        service: svc.name,
+        price: svc.price,
+        minutes: svc.minutes,
+        date,
+        time: s.time,
+        startMin: toMin(s.time),
+        barber: s.barber,
+        notes: s.notes,
+        sample: true,
+      };
       const existing = data.bookings.find((b) => b.id === s.id);
       if (existing) Object.assign(existing, fields);
       else db.push('bookings', { id: s.id, ...fields, createdAt: hoursAgo(20) }, 300);
     }
   }
-  const ensure = (list, item) => { if (!data[list].some((x) => x.id === item.id)) { data[list].push(item); } };
-  ensure('leads', { id: 'sample-lead-1', name: 'Kerry-Ann Lewis', phone: '+1 876 555 5129', interest: 'Product order', details: 'Quantity: 10. Wants 10 tins of wave pomade and 6 bottles of beard oil for her brothers\' football team, pickup Friday after 4 PM.', createdAt: hoursAgo(26), sample: true });
-  ensure('leads', { id: 'sample-lead-2', name: 'Romario Grant', phone: '+1 876 555 4471', interest: 'House call for a wedding', details: 'Date: Saturday in mid-January. Group size: 6 (groom + 5 groomsmen). Venue near Hope Gardens, everyone ready by 1 PM. Asked for a quote.', createdAt: hoursAgo(3), sample: true });
-  ensure('handoffs', { id: 'sample-handoff-1', phone: '+1 876 555 8840', reason: 'Customer asked for a person', summary: 'Wants to know if Dwayne can stay past 8 PM on Friday for three friends after work. Needs a staff decision.', urgency: 'normal', createdAt: hoursAgo(5), sample: true });
-  ensure('handoffs', { id: 'sample-handoff-2', phone: '+1 876 555 3902', reason: 'Complaint', summary: 'Says his line-up on Sunday came out uneven and asks for a free touch-up this week. Polite but disappointed; please reply personally.', urgency: 'high', createdAt: hoursAgo(1.5), sample: true });
+  const ensure = (list, item) => {
+    if (!data[list].some((x) => x.id === item.id)) {
+      data[list].push(item);
+    }
+  };
+  ensure('leads', {
+    id: 'sample-lead-1',
+    name: 'Kerry-Ann Lewis',
+    phone: '+1 876 555 5129',
+    interest: 'Product order',
+    details:
+      "Quantity: 10. Wants 10 tins of wave pomade and 6 bottles of beard oil for her brothers' football team, pickup Friday after 4 PM.",
+    createdAt: hoursAgo(26),
+    sample: true,
+  });
+  ensure('leads', {
+    id: 'sample-lead-2',
+    name: 'Romario Grant',
+    phone: '+1 876 555 4471',
+    interest: 'House call for a wedding',
+    details:
+      'Date: Saturday in mid-January. Group size: 6 (groom + 5 groomsmen). Venue near Hope Gardens, everyone ready by 1 PM. Asked for a quote.',
+    createdAt: hoursAgo(3),
+    sample: true,
+  });
+  ensure('handoffs', {
+    id: 'sample-handoff-1',
+    phone: '+1 876 555 8840',
+    reason: 'Customer asked for a person',
+    summary:
+      'Wants to know if Dwayne can stay past 8 PM on Friday for three friends after work. Needs a staff decision.',
+    urgency: 'normal',
+    createdAt: hoursAgo(5),
+    sample: true,
+  });
+  ensure('handoffs', {
+    id: 'sample-handoff-2',
+    phone: '+1 876 555 3902',
+    reason: 'Complaint',
+    summary:
+      'Says his line-up on Sunday came out uneven and asks for a free touch-up this week. Polite but disappointed; please reply personally.',
+    urgency: 'high',
+    createdAt: hoursAgo(1.5),
+    sample: true,
+  });
 }
 
 // Owner view. Public in the demo (fictional data). Set ADMIN_KEY to lock it: then call /api/owner?key=...
 app.get('/api/owner', (req, res) => {
-  if (process.env.ADMIN_KEY && req.query.key !== process.env.ADMIN_KEY) return res.status(401).json({ error: 'Admin key required.' });
+  if (process.env.ADMIN_KEY && req.query.key !== process.env.ADMIN_KEY)
+    return res.status(401).json({ error: 'Admin key required.' });
   ensureSampleData();
   const now = nowInShop();
   const newest = (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
   res.json({
-    bookings: db.data.bookings.filter((b) => isUpcoming(b, now))
-      .sort((a, b) => a.date.localeCompare(b.date) || (a.startMin || 0) - (b.startMin || 0)).slice(0, 50),
+    bookings: db.data.bookings
+      .filter((b) => isUpcoming(b, now))
+      .sort((a, b) => a.date.localeCompare(b.date) || (a.startMin || 0) - (b.startMin || 0))
+      .slice(0, 50),
     leads: [...db.data.leads].sort(newest).slice(0, 30),
     handoffs: [...db.data.handoffs].sort(newest).slice(0, 30),
   });
@@ -388,4 +542,5 @@ app.use(errorHandler);
 
 // On Vercel the exported app is the function. Locally, `npm start` listens on PORT.
 module.exports = app;
-if (!process.env.VERCEL) app.listen(PORT, () => console.log(`WhatsApp receptionist running on http://localhost:${PORT}`));
+if (!process.env.VERCEL)
+  app.listen(PORT, () => console.log(`WhatsApp receptionist running on http://localhost:${PORT}`));

@@ -1,0 +1,15 @@
+# Dependencies, lockfiles and local settings
+node_modules/
+package-lock.json
+.vercel/
+.env*
+
+# Left as written: page markup and docs (whitespace and wording are part of the UI and README)
+*.html
+*.md
+
+# Sample content and binary assets
+sample/
+demo-site/
+public/*.woff2
+public/*.txt
