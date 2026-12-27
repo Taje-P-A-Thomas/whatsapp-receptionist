@@ -1,6 +1,7 @@
 // Helpers for this app's end-to-end smoke test: a fake Claude API, a stand-in for the
 // dashboard's event endpoint, and real app instances started against a Postgres test database.
-// Source of truth lives in _shared/tests. Run `npm run sync` at the project root to copy it into every app.
+// This file is shared by all eleven apps in Tajé Thomas's AI portfolio, so a fix here belongs in
+// every copy (in the grouped portfolio repo it lives in _shared/tests and `npm run sync` copies it).
 //
 // The smoke test needs an empty Postgres database it may wipe (its aip_* tables are dropped first):
 //   TEST_DATABASE_URL=postgres://user:pass@localhost:5432/aip_test npm test
@@ -20,18 +21,27 @@ const SKIP = DB_URL ? false : 'TEST_DATABASE_URL is not set (needs an empty Post
 const url = (port, p = '') => `http://127.0.0.1:${port}${p}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** @returns {Promise<number>} a TCP port that is free right now */
 function freePort() {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
     srv.once('error', reject);
     srv.listen(0, '127.0.0.1', () => {
-      const { port } = srv.address();
+      const { port } = /** @type {import('node:net').AddressInfo} */ (srv.address());
       srv.close(() => resolve(port));
     });
   });
 }
 
+/**
+ * One HTTP request to a running app. JSON bodies are sent as JSON; `form` sends FormData as is.
+ * @param {number} port
+ * @param {string} p  path, e.g. '/api/chat'
+ * @param {{ method?: string, body?: unknown, headers?: Record<string, string>, form?: FormData }} [options]
+ * @returns {Promise<{ status: number, data: any, headers: Headers }>}
+ */
 async function req(port, p, { method = 'GET', body, headers = {}, form } = {}) {
+  /** @type {{ method: string, headers: Record<string, string>, body?: string | FormData }} */
   const opts = { method, headers: { ...headers } };
   if (form) opts.body = form;
   else if (body !== undefined) {
@@ -115,7 +125,11 @@ async function setup({ dashboard = false } = {}) {
       ...extraEnv,
     };
     for (const [k, v] of Object.entries(env)) if (v === undefined) delete env[k];
-    const child = spawn(process.execPath, ['server.js'], { cwd: APP_DIR, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    /** @type {import('node:child_process').ChildProcess & { log: string, port: number }} */
+    const child = Object.assign(
+      spawn(process.execPath, ['server.js'], { cwd: APP_DIR, env, stdio: ['ignore', 'pipe', 'pipe'] }),
+      { log: '', port: 0 },
+    );
     child.log = '';
     child.port = port;
     child.stdout.on('data', (d) => {

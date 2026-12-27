@@ -1,5 +1,6 @@
 // Fast unit tests for the shared Claude helpers in lib/claude.js (no network, no database).
-// Source of truth lives in _shared/tests. Run `npm run sync` at the project root to copy it into every app.
+// This file is shared by all eleven apps in Tajé Thomas's AI portfolio, so a fix here belongs in
+// every copy (in the grouped portfolio repo it lives in _shared/tests and `npm run sync` copies it).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -42,7 +43,7 @@ test('without a key and without sample mode, AI steps report ai_paused (503)', (
   assert.deepEqual(claude.aiStatus(), { ai: false, demo: false });
   assert.throws(
     () => claude.getClient(),
-    (e) => e.status === 503 && e.code === 'ai_paused',
+    (/** @type {any} */ e) => e.status === 503 && e.code === 'ai_paused',
   );
 });
 

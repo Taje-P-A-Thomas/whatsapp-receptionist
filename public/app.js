@@ -1,6 +1,6 @@
 const chat = document.getElementById('chat');
 const form = document.getElementById('form');
-const input = document.getElementById('input');
+const input = /** @type {HTMLInputElement} */ (document.getElementById('input'));
 const statusEl = document.getElementById('status');
 let busy = false;
 
@@ -94,7 +94,8 @@ form.addEventListener('submit', (e) => {
   send(input.value);
 });
 document.getElementById('chips').addEventListener('click', (e) => {
-  if (e.target.tagName === 'BUTTON') send(e.target.textContent);
+  const target = /** @type {HTMLElement} */ (e.target);
+  if (target.tagName === 'BUTTON') send(target.textContent);
 });
 document.getElementById('resetBtn').addEventListener('click', async () => {
   await fetch('/api/reset', {
@@ -132,22 +133,23 @@ const fmtDate = (d) =>
     timeZone: 'UTC',
   });
 const ago = (iso) => {
-  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : `${Math.round(m / 60)}h ago`;
 };
 
 async function loadOwner() {
   try {
-    // If the owner set ADMIN_KEY, open the page as /?key=YOUR_KEY and the panel passes it on.
-    const key = new URLSearchParams(location.search).get('key');
-    const res = await fetch(`/api/owner${key ? `?key=${encodeURIComponent(key)}` : ''}`);
-    if (!res.ok) {
-      ['bookings', 'leads', 'handoffs'].forEach((id) => {
-        document.getElementById(id).innerHTML =
-          '<div class="empty">Locked. Open this page with ?key=YOUR_ADMIN_KEY to see it.</div>';
+    // If the owner set ADMIN_KEY, the panel asks for the key once and sends it in a header
+    // (public/owner-key.js keeps it for this tab only).
+    const res = await fetch('/api/owner', { headers: ownerKey.headers() });
+    if (res.status === 401) {
+      ['leads', 'handoffs'].forEach((id) => {
+        document.getElementById(id).innerHTML = '<div class="empty">Locked.</div>';
       });
+      ownerKey.showForm(document.getElementById('bookings'), Boolean(ownerKey.get()), loadOwner);
       return;
     }
+    if (!res.ok) return;
     const d = await res.json();
     render(
       document.getElementById('bookings'),

@@ -5,269 +5,43 @@
 // bookings. The app runs the real tools, so bookings, leads and handoffs land in the owner view.
 // Each call looks at the conversation so far (including tool results) and picks the next step.
 const business = require('./business.json');
+const {
+  addDays,
+  DAY_NAMES,
+  toTime,
+  toMin,
+  safeJson,
+  textOfContent,
+  jmd,
+  time12,
+  prettyDate,
+  nextOpenDay,
+  shopToday,
+  hash,
+  pick,
+} = require('./sample-mode/helpers');
+const {
+  NOT_NAMES,
+  parseName,
+  parseService,
+  serviceById,
+  inPeriod,
+  parseDate,
+  parseBarber,
+  parsePeriod,
+  parseTime,
+  AFFIRM,
+  NEGATE,
+} = require('./sample-mode/understanding');
+const { infoReply } = require('./sample-mode/quick-replies');
 
-// ---------- small helpers ----------
-const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-const DAY_RX = [
-  /\bsun(day)?\b/,
-  /\bmon(day)?\b/,
-  /\btue(s|sday)?\b/,
-  /\bwed(nesday)?\b/,
-  /\bthu(r|rs|rsday)?\b/,
-  /\bfri(day)?\b/,
-  /\bsat(urday)?\b/,
-];
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const toMin = (t) => {
-  const [h, m] = t.split(':').map(Number);
-  return h * 60 + m;
-};
-const toTime = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-const time12 = (t) => {
-  const m = toMin(t);
-  const h = Math.floor(m / 60);
-  return `${((h + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
-};
-const jmd = (n) => `JMD ${Number(n).toLocaleString('en-US')}`;
-const addDays = (date, n) => {
-  const d = new Date(`${date}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
-const dow = (date) => new Date(`${date}T12:00:00Z`).getUTCDay();
-const prettyDate = (date) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString('en-JM', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    timeZone: 'UTC',
-  });
-const cap = (s) => String(s).replace(/\b[a-z]/g, (c) => c.toUpperCase());
-const safeJson = (s) => {
-  try {
-    return (typeof s === 'string' ? JSON.parse(s) : s) || {};
-  } catch {
-    return {};
-  }
-};
-const pick = (arr, seed) => arr[Math.abs(seed) % arr.length];
-const hash = (s) => {
-  let h = 0;
-  for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0;
-  return h;
-};
-
-function shopToday(system) {
-  const m = /\((\d{4}-\d{2}-\d{2})\)/.exec(system || '');
-  if (m) return m[1];
-  return new Intl.DateTimeFormat('en-CA', { timeZone: business.timezone }).format(new Date());
-}
-const openOn = (date) => business.hours[DAY_KEYS[dow(date)]];
-function nextOpenDay(date) {
-  for (let i = 1; i <= 7; i += 1) {
-    const d = addDays(date, i);
-    if (openOn(d)) return d;
-  }
-  return addDays(date, 1);
-}
-
-// ---------- reading what the customer said ----------
-function parseDate(text, today) {
-  const t = ` ${String(text).toLowerCase()} `;
-  let m = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(t);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  if (/day after tomorrow/.test(t)) return addDays(today, 2);
-  if (/\b(tomorrow|tmrw|tmr|tomoz)\b/.test(t)) return addDays(today, 1);
-  if (/\b(today|tonight|this (morning|afternoon|evening)|later today|right now)\b/.test(t)) return today;
-  const year = Number(today.slice(0, 4));
-  const fromParts = (day, mon) => {
-    if (!(day >= 1 && day <= 31 && mon >= 0 && mon <= 11)) return null;
-    let d = `${year}-${String(mon + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    if (d < today) d = `${year + 1}${d.slice(4)}`;
-    return d;
-  };
-  m = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/.exec(t);
-  if (m) return fromParts(Number(m[1]), MONTHS.indexOf(m[2]));
-  m = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b/.exec(t);
-  if (m) return fromParts(Number(m[2]), MONTHS.indexOf(m[1]));
-  m = /\b(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?\b/.exec(t);
-  if (m) {
-    const a = Number(m[1]);
-    const b = Number(m[2]);
-    return b > 12 ? fromParts(b, a - 1) : fromParts(a, b - 1);
-  }
-  for (let i = 0; i < 7; i += 1) {
-    if (DAY_RX[i].test(t)) {
-      let diff = (i - dow(today) + 7) % 7;
-      if (diff === 0 && !/\b(this|today)\b/.test(t)) diff = 7;
-      if (new RegExp(`next\\s+${DAY_NAMES[i].slice(0, 3)}`).test(t) && diff < 3) diff += 7;
-      return addDays(today, diff);
-    }
-  }
-  m =
-    /\bthe\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*(?:[:.]\d|a\.?m\b|p\.?m\b|o'?clock|one\b|slot|people|of us|guys|ladies))|\b(\d{1,2})(?:st|nd|rd|th)\b/.exec(
-      t,
-    );
-  if (m) {
-    const day = Number(m[1] || m[2]);
-    const mon = Number(today.slice(5, 7)) - 1;
-    if (day >= Number(today.slice(8, 10))) return fromParts(day, mon);
-    return mon === 11 ? `${year + 1}-01-${String(day).padStart(2, '0')}` : fromParts(day, mon + 1);
-  }
-  return null;
-}
-
-function parseTime(text) {
-  const t = String(text).toLowerCase();
-  if (/\b(noon|midday|12 ?o'?clock)\b/.test(t)) return '12:00';
-  let h;
-  let mins = 0;
-  let ap = '';
-  let m = /\b(\d{1,2})[:.](\d{2})\s*(a\.?m\.?|p\.?m\.?)?/.exec(t);
-  if (m) {
-    h = Number(m[1]);
-    mins = Number(m[2]);
-    ap = m[3] || '';
-  }
-  if (h === undefined) {
-    m = /\b(\d{1,2})\s*(a\.?m\.?|p\.?m\.?)(?![a-z])/.exec(t);
-    if (m) {
-      h = Number(m[1]);
-      ap = m[2];
-    }
-  }
-  if (h === undefined) {
-    m = /\b(\d{1,2})\s*o'?clock\b/.exec(t);
-    if (m) h = Number(m[1]);
-  }
-  if (h === undefined) {
-    m =
-      /\b(?:at|by|around|about|bout|after|before|from)\s+(\d{1,2})(?!\s*(?:st|nd|rd|th|\/|-|\d|people|persons|person|guests|guys|men|kids|years|yrs|year|min|mins|minutes|hours|hrs|k\b|,\d|jmd|\$))\b/.exec(
-        t,
-      );
-    if (m) h = Number(m[1]);
-  }
-  if (h === undefined || h > 23 || mins > 59) return null;
-  if (/p/.test(ap) && h < 12) h += 12;
-  else if (/a/.test(ap) && h === 12) h = 0;
-  else if (!ap && h >= 1 && h <= 7) h += 12;
-  return toTime(h * 60 + mins);
-}
-
-function parsePeriod(text) {
-  const t = String(text).toLowerCase();
-  if (/\bmorning\b|\bearly\b/.test(t)) return 'morning';
-  if (/\blunch\b/.test(t)) return 'lunch';
-  if (/\bafternoon\b/.test(t)) return 'afternoon';
-  if (/\bevening\b|\bafter work\b|\btonight\b/.test(t)) return 'evening';
-  return '';
-}
-const inPeriod = (time, p) => {
-  const m = toMin(time);
-  if (p === 'morning') return m < 12 * 60;
-  if (p === 'lunch') return m >= 11 * 60 + 30 && m < 14 * 60;
-  if (p === 'afternoon') return m >= 12 * 60 && m < 17 * 60;
-  if (p === 'evening') return m >= 16 * 60 + 30;
-  return true;
-};
-
-function parseService(text) {
-  const t = String(text).toLowerCase();
-  if (
-    /(cut|haircut|trim)\s*(\+|and|&|n|with|plus)\s*(a\s+)?beard|beard\s*(\+|and|&|with|plus)\s*(a\s+)?(hair)?cut|combo/.test(
-      t,
-    )
-  )
-    return 'cut_beard';
-  if (/\blocs?\b|retwist|dread|re-twist/.test(t)) return 'locs';
-  if (/\bkids?\b|child|\bson\b|daughter|\bboy\b|little one|under 12|toddler/.test(t)) return 'kids';
-  if (/skin ?fade|\bfade\b|taper|bald fade/.test(t)) return 'fade';
-  if (/hot towel|\bshave\b/.test(t)) return 'shave';
-  if (/beard|line[- ]?up|edge up|shape up/.test(t)) return 'beard';
-  if (/\bdesign\b|\bpart\b|parting/.test(t)) return 'design';
-  if (/hair ?cut|\bcut\b|\btrim\b|\blow cut\b|\bclean up\b/.test(t)) return 'cut';
-  return '';
-}
-const serviceById = (id) => business.services.find((s) => s.id === id);
-
-function parseBarber(text) {
-  const t = String(text).toLowerCase();
-  const b = business.barbers.find((x) => new RegExp(`\\b${x.name.toLowerCase()}\\b`).test(t));
-  return b ? b.name : '';
-}
-
-const NOT_NAMES = new Set(
-  'looking wondering free available tomorrow today a an the my me interested trying going booked not sure good fine ok okay ready here calling coming kids kid son daughter wedding event yes yeah yep no nope please thanks thank just still also so very really in on at it that this one two him her them us all sorry happy glad done cool great perfect fade cut haircut beard shave locs morning afternoon evening tonight noon later now hoping after before about around asking new back out unhappy upset angry over under booking appointment what when how who why where work works pm am cash card house call person human real staff someone somebody nobody wanting want need gonna able late early first last earliest latest next same customer regular local there and or but to of for with be is was cancel book chat hi hello hey would like can could will i you we they he she bout from fine'.split(
-    ' ',
-  ),
-);
 DAY_NAMES.forEach((d) => NOT_NAMES.add(d));
 'jan january feb february march april may june july august sept september october november december dec nov oct'
   .split(' ')
   .forEach((m) => NOT_NAMES.add(m));
 business.barbers.forEach((b) => NOT_NAMES.add(b.name.toLowerCase()));
 
-function cleanName(raw) {
-  const words = String(raw)
-    .replace(/[^A-Za-z' -]/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean);
-  const out = [];
-  for (const w of words) {
-    if (NOT_NAMES.has(w.toLowerCase())) break;
-    out.push(w);
-    if (out.length === 2) break;
-  }
-  return out.length ? cap(out.join(' ').toLowerCase()) : '';
-}
-
-function parseName(text, askedForName) {
-  let m = /\b(?:my name is|my name's|name is|name's|call me|the name is)\s+([A-Za-z][A-Za-z' -]{1,40})/i.exec(text);
-  if (m) {
-    const n = cleanName(m[1]);
-    if (n) return n;
-  }
-  m = /\b(?:i am|i'm|im|this is|it's|its)\s+([A-Za-z][A-Za-z' -]{1,40})/i.exec(text);
-  if (m) {
-    const first = m[1].split(/\s+/)[0];
-    if (askedForName || /^[A-Z]/.test(first)) {
-      const n = cleanName(m[1]);
-      if (n) return n;
-    }
-  }
-  m = /\b(?:under|for)\s+([A-Z][a-z' -]{1,30})/.exec(text);
-  if (m) {
-    const n = cleanName(m[1]);
-    if (n) return n;
-  }
-  if (askedForName) {
-    const rest = String(text)
-      .replace(/\b\d{1,2}([:.]\d{2})?\s*(am|pm|a\.m\.|p\.m\.)?/gi, ' ')
-      .replace(/[^A-Za-z' -]/g, ' ')
-      .replace(/(^|\s)-+|-+(\s|$)/g, ' ')
-      .split(/\s+/)
-      .filter((w) => w && !NOT_NAMES.has(w.toLowerCase()));
-    if (rest.length >= 1 && rest.length <= 3) return cap(rest.slice(0, 2).join(' ').toLowerCase());
-  }
-  return '';
-}
-
-const AFFIRM =
-  /^(yes|yeah|yea|ya|yep|yup|sure|ok|okay|k|cool|perfect|great|sounds good|that works|works for me|do it|go ahead|please|book it|confirm|alright|aight|bet|nice)\b/i;
-const NEGATE = /^(no|nope|nah|not really|no thanks|no thank you|that's all|thats all|i'm good|im good|all good)\b/i;
-
 // ---------- conversation state ----------
-function textOfContent(c) {
-  if (typeof c === 'string') return c;
-  if (Array.isArray(c))
-    return c
-      .filter((b) => b.type === 'text')
-      .map((b) => b.text)
-      .join('\n');
-  return '';
-}
-
 function analyse(messages) {
   let lastUser = -1;
   for (let i = messages.length - 1; i >= 0; i -= 1)
@@ -341,47 +115,6 @@ function analyse(messages) {
 }
 
 const lastOf = (calls, name) => [...calls].reverse().find((c) => c.name === name);
-
-// ---------- replies that need no tools ----------
-function priceList() {
-  const lines = business.services.map((s) => `• ${s.name} – *${jmd(s.price)}*`);
-  return `Here's our price list 💈\n${lines.join('\n')}\n\nWant me to check a time for you?`;
-}
-function hoursText() {
-  const fmt = (h) => `${time12(h[0]).replace(':00', '')}–${time12(h[1]).replace(':00', '')}`;
-  return `We're open *Tue–Thu* ${fmt(business.hours.tue)}, *Fri* ${fmt(business.hours.fri)}, *Sat* ${fmt(business.hours.sat)} and *Sun* ${fmt(business.hours.sun)}. Closed Mondays.`;
-}
-
-function infoReply(t) {
-  const q = t.toLowerCase();
-  if (/price|cost|how much|\brates?\b|menu|services|charge/.test(q)) {
-    const s = parseService(q);
-    if (s && !/price list|all|menu|services/.test(q)) {
-      const svc = serviceById(s);
-      return `A *${svc.name}* is *${jmd(svc.price)}* and takes about ${svc.minutes} minutes. Want me to check a time for you? ✂️`;
-    }
-    return priceList();
-  }
-  if (/hours|open|clos(e|ing)|what time do you|when are you/.test(q))
-    return `${hoursText()}\n\nWalk-ins welcome, but booked clients get priority 👌`;
-  if (/where|location|address|located|direction|find you/.test(q))
-    return `We're at *${business.location.replace(' (demo address)', '')}*. Free parking at the back of the plaza 🚗`;
-  if (/park/.test(q)) return 'Yes! Free parking at the back of the plaza 🚗';
-  if (/\bpay|cash|card|lynk|visa|mastercard|debit/.test(q))
-    return 'We accept *cash*, *debit/credit cards* and *Lynk* 💳';
-  if (/walk[- ]?in/.test(q))
-    return 'Walk-ins are welcome 🙌 Booked clients get priority though, so booking is the safest way to skip the wait. Want me to find you a time?';
-  if (/gift ?card|voucher/.test(q)) return 'Yes, we do gift cards 🎁 Any amount from *JMD 2,000*, available in-store.';
-  if (/product|pomade|beard oil|edge control|\bsell\b/.test(q))
-    return "Yes, we sell *beard oil*, *wave pomade* and *edge control*, from *JMD 900* 🧴 Pick them up any time we're open.";
-  if (/running late|be late|cancel(lation)? policy|policy|policies|no[- ]show/.test(q))
-    return 'Please arrive *5 minutes early* 🙏 After 15 minutes late the slot may be given away. To cancel or reschedule, just let us know at least *2 hours* before.';
-  if (/barbers|who (cuts|works)|\bstaff\b|your team/.test(q))
-    return `Our barbers 💈\n${business.barbers.map((b) => `• *${b.name}* – ${b.specialty}`).join('\n')}\n\nWant to book with one of them?`;
-  if (/phone number|your number|call (you|the shop)/.test(q))
-    return `You can call the shop on *${business.phone}*, or just book right here in the chat 📲`;
-  return '';
-}
 
 // ---------- booking ----------
 function spread(slots, n) {

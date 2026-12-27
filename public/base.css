@@ -1334,3 +1334,12 @@ body {
     overflow-x: hidden;
   }
 }
+
+/* Owner key form (public/owner-key.js), shown in an owner-only view when ADMIN_KEY is set. */
+.owner-key-form {
+  max-width: 320px;
+  padding: 4px 0;
+}
+.owner-key-form .field {
+  margin: 10px 0 12px;
+}

@@ -1,5 +1,6 @@
 // A tiny fake of the Anthropic Messages API (POST /v1/messages) for offline testing.
-// Source of truth lives in _shared/tests. Run `npm run sync` at the project root to copy it into every app.
+// This file is shared by all eleven apps in Tajé Thomas's AI portfolio, so a fix here belongs in
+// every copy (in the grouped portfolio repo it lives in _shared/tests and `npm run sync` copies it).
 // It follows the request shape: forced tool calls get schema-shaped input, agent apps get a
 // scripted tool-use flow, plain prompts get a short text answer. No API key or credits needed.
 const http = require('http');
@@ -15,14 +16,10 @@ function assertStrict(schema, at = 'schema') {
   if (!schema || typeof schema !== 'object') return;
   for (const k of ['minimum', 'maximum', 'minLength', 'maxLength', 'multipleOf'])
     if (k in schema) {
-      const e = new Error(`${at}: ${k} is not supported`);
-      e.status = 400;
-      throw e;
+      throw Object.assign(new Error(`${at}: ${k} is not supported`), { status: 400 });
     }
   if (schema.type === 'object' && schema.additionalProperties !== false) {
-    const e = new Error(`${at}: objects need additionalProperties: false`);
-    e.status = 400;
-    throw e;
+    throw Object.assign(new Error(`${at}: objects need additionalProperties: false`), { status: 400 });
   }
   for (const [k, v] of Object.entries(schema.properties || {})) assertStrict(v, `${at}.${k}`);
   if (schema.items) assertStrict(schema.items, `${at}[]`);
@@ -100,9 +97,7 @@ function respond(body) {
   }
   // A forced tool_choice is rejected by current models (Sonnet 5.5 / Opus 5.5), so reject it here too.
   if (body.tool_choice && ['tool', 'any'].includes(body.tool_choice.type)) {
-    const err = new Error('tool_choice forcing tool use is not supported on this model');
-    err.status = 400;
-    throw err;
+    throw Object.assign(new Error('tool_choice forcing tool use is not supported on this model'), { status: 400 });
   }
   const names = (body.tools || []).map((t) => t.name);
   const last = body.messages[body.messages.length - 1];

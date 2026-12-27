@@ -1,5 +1,5 @@
-// ESLint flat config for this app. Source of truth lives in _shared/app-config;
-// run `npm run sync` at the project root to copy it into every app.
+// ESLint flat config for this app. All eleven AI portfolio apps share it (in the grouped portfolio
+// repo it lives in _shared/app-config and `npm run sync` copies it into every app).
 const js = require('@eslint/js');
 const globals = require('globals');
 
@@ -14,7 +14,8 @@ module.exports = [
     // Browser scripts loaded with plain <script src> tags.
     files: ['public/**/*.js'],
     // window.status is a legacy browser global; the dashboard script keeps its own `status` variable.
-    languageOptions: { sourceType: 'script', globals: { ...globals.browser, status: 'off' } },
+    // ownerKey comes from public/owner-key.js, loaded before the owner pages' own scripts.
+    languageOptions: { sourceType: 'script', globals: { ...globals.browser, status: 'off', ownerKey: 'readonly' } },
     rules: {
       // Top-level `let status`, `let history`, `function open()` in these scripts deliberately use
       // names that also exist on window; that is valid and works in every browser.

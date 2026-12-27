@@ -52,7 +52,7 @@ See `.env.example`. `ANTHROPIC_API_KEY` and `DATABASE_URL` are required.
 - `POST /api/chat` {sessionId, phone?, message}
 - `POST /api/reset` {sessionId}
 - `GET /api/business`
-- `GET /api/owner` (needs `?key=` when ADMIN_KEY is set)
+- `GET /api/owner` (needs the `X-Owner-Key` header when ADMIN_KEY is set; the page asks for the key once)
 - `GET /health`
 
 ## Deploy
@@ -73,5 +73,5 @@ Import this repository into Vercel as a new project and leave **Root Directory**
 
 ## Checks
 
-- `npm run lint` and `npm run format:check`: ESLint and Prettier
+- `npm run lint`, `npm run typecheck` and `npm run format:check`: ESLint, the JSDoc type check (TypeScript) and Prettier
 - `npm test`: unit tests, plus the end-to-end smoke test when `TEST_DATABASE_URL` points at an empty Postgres database (CI runs it on Postgres 16)

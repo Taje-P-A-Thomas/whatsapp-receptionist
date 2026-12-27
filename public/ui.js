@@ -168,11 +168,11 @@
       if (e.key === 'Escape') close();
     }
     back.addEventListener('click', function (e) {
-      if (e.target === back || e.target.hasAttribute('data-close')) close();
+      if (e.target === back || /** @type {Element} */ (e.target).hasAttribute('data-close')) close();
     });
     document.addEventListener('keydown', onKey);
     document.body.appendChild(back);
-    var btn = back.querySelector('[data-close]');
+    var btn = /** @type {HTMLElement | null} */ (back.querySelector('[data-close]'));
     if (btn) btn.focus();
   }
   window.uiExplainAI = openModal;
@@ -208,7 +208,7 @@
     if (aiOff === off) return;
     aiOff = off;
     document.documentElement.classList.toggle('ai-off', off);
-    var pill = document.querySelector('.live-pill');
+    var pill = /** @type {HTMLElement | null} */ (document.querySelector('.live-pill'));
     if (pill && off) {
       pill.classList.add('paused');
       pill.innerHTML = '<i></i>Demo mode';
@@ -255,7 +255,7 @@
     if (sampleOn) return;
     sampleOn = true;
     document.documentElement.classList.add('ai-sample');
-    var pill = document.querySelector('.live-pill');
+    var pill = /** @type {HTMLElement | null} */ (document.querySelector('.live-pill'));
     if (pill) {
       pill.classList.add('paused');
       pill.innerHTML = '<i></i>Sample mode';
@@ -356,7 +356,7 @@
       items +
       '</div></nav>';
     right.insertBefore(wrap, right.firstChild);
-    var btn = wrap.querySelector('.app-switch-btn');
+    var btn = /** @type {HTMLElement} */ (wrap.querySelector('.app-switch-btn'));
     function set(open) {
       wrap.classList.toggle('open', open);
       btn.setAttribute('aria-expanded', String(open));
@@ -366,7 +366,7 @@
       var open = !wrap.classList.contains('open');
       set(open);
       if (open) {
-        var first = wrap.querySelector('.app-item');
+        var first = /** @type {HTMLElement | null} */ (wrap.querySelector('.app-item'));
         if (first)
           setTimeout(function () {
             first.focus();
@@ -374,7 +374,7 @@
       }
     });
     document.addEventListener('click', function (e) {
-      if (!wrap.contains(e.target)) set(false);
+      if (!wrap.contains(/** @type {Node} */ (e.target))) set(false);
     });
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && wrap.classList.contains('open')) {
@@ -383,7 +383,7 @@
       }
     });
     wrap.addEventListener('focusout', function (e) {
-      if (e.relatedTarget && !wrap.contains(e.relatedTarget)) set(false);
+      if (e.relatedTarget && !wrap.contains(/** @type {Node} */ (e.relatedTarget))) set(false);
     });
   }
 
@@ -402,7 +402,7 @@
 
   /* ---------- Footer ---------- */
   function buildFooter() {
-    var f = document.querySelector('.site-footer');
+    var f = /** @type {HTMLElement | null} */ (document.querySelector('.site-footer'));
     if (!f || f.dataset.ui) return;
     f.dataset.ui = '1';
     var others = APPS.filter(function (a) {
@@ -460,7 +460,8 @@
     document.addEventListener(
       'pointermove',
       function (e) {
-        var card = e.target.closest && e.target.closest('.card');
+        var target = /** @type {HTMLElement} */ (e.target);
+        var card = /** @type {HTMLElement | null} */ (target.closest && target.closest('.card'));
         if (!card) return;
         var r = card.getBoundingClientRect();
         card.style.setProperty('--mx', e.clientX - r.left + 'px');
