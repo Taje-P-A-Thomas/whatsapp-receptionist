@@ -38,7 +38,8 @@ test('local test databases and sslmode=disable connect without TLS', () => {
   }
 });
 
-const fakeReq = (headers = {}) => ({ get: (name) => headers[name.toLowerCase()] });
+/** @param {Record<string, string>} [headers] */
+const fakeReq = (headers = {}) => ({ get: (/** @type {string} */ name) => headers[name.toLowerCase()] });
 
 test('owner key: open when ADMIN_KEY is not set, header required when it is', () => {
   assert.equal(ownerKeyOk(fakeReq(), ''), true);
@@ -54,13 +55,16 @@ test('requireOwner answers 401 without the key and passes with it', () => {
   process.env.ADMIN_KEY = 'secret';
   try {
     let status = 0;
+    /** @type {unknown} */
     let body = null;
     let passed = false;
     const res = {
+      /** @param {number} code */
       status(code) {
         status = code;
         return this;
       },
+      /** @param {unknown} b */
       json(b) {
         body = b;
       },
@@ -78,23 +82,31 @@ test('requireOwner answers 401 without the key and passes with it', () => {
 });
 
 // Runs public/owner-key.js in a tiny stand-in for a browser tab.
+/** @param {string} search */
 function loadPage(search) {
+  /** @type {Map<string, string>} */
   const storage = new Map();
+  /** @type {string[]} */
   const replaced = [];
+  /** @type {{ [name: string]: unknown }} */
   const win = {
     location: { pathname: '/leads.html', search, hash: '#top' },
-    history: { state: null, replaceState: (_s, _t, u) => replaced.push(u) },
+    history: {
+      state: null,
+      replaceState: (/** @type {unknown} */ _s, /** @type {string} */ _t, /** @type {string} */ u) => replaced.push(u),
+    },
     sessionStorage: {
-      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
-      setItem: (k, v) => storage.set(k, String(v)),
-      removeItem: (k) => storage.delete(k),
+      getItem: (/** @type {string} */ k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (/** @type {string} */ k, /** @type {unknown} */ v) => storage.set(k, String(v)),
+      removeItem: (/** @type {string} */ k) => storage.delete(k),
     },
     URLSearchParams,
   };
   win.window = win;
   const code = fs.readFileSync(path.join(__dirname, '..', 'public', 'owner-key.js'), 'utf8');
   vm.runInNewContext(code, win);
-  return { ownerKey: win.ownerKey, replaced };
+  // public/owner-key.js sets window.ownerKey.
+  return { ownerKey: /** @type {typeof ownerKey} */ (win.ownerKey), replaced };
 }
 
 test('page: an old ?key= bookmark is saved for the tab and taken out of the address bar', () => {

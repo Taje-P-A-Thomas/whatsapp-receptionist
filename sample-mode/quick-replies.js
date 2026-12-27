@@ -11,16 +11,19 @@ function priceList() {
 }
 
 function hoursText() {
+  /** @param {string[]} h  [opens, closes] */
   const fmt = (h) => `${time12(h[0]).replace(':00', '')}–${time12(h[1]).replace(':00', '')}`;
   return `We're open *Tue–Thu* ${fmt(business.hours.tue)}, *Fri* ${fmt(business.hours.fri)}, *Sat* ${fmt(business.hours.sat)} and *Sun* ${fmt(business.hours.sun)}. Closed Mondays.`;
 }
 
+/** An answer from the shop info (prices, hours, location...), or "" when the message is about something else. @param {string} t */
 function infoReply(t) {
   const q = t.toLowerCase();
   if (/price|cost|how much|\brates?\b|menu|services|charge/.test(q)) {
     const s = parseService(q);
     if (s && !/price list|all|menu|services/.test(q)) {
-      const svc = serviceById(s);
+      // parseService only returns ids from business.json.
+      const svc = /** @type {Service} */ (serviceById(s));
       return `A *${svc.name}* is *${jmd(svc.price)}* and takes about ${svc.minutes} minutes. Want me to check a time for you? ✂️`;
     }
     return priceList();

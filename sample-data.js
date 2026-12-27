@@ -8,7 +8,12 @@ const { toMin, isUpcoming, nowInShop, weekdayOf } = require('./scheduling');
 // The owner view always holds a few realistic sample records (marked sample: true), so a first visit
 // never lands on empty lanes. Fixed ids keep it idempotent across instances. Whenever a sample booking
 // has gone by, the three are moved to the next open days, so the Upcoming lane never goes stale.
+/**
+ * The next `count` days the shop is open, after today (YYYY-MM-DD).
+ * @param {number} count
+ */
 function nextOpenDays(count) {
+  /** @type {string[]} */
   const out = [];
   let d = nowInShop().date;
   for (let i = 0; i < 14 && out.length < count; i += 1) {
@@ -54,14 +59,17 @@ const SAMPLE_BOOKINGS = [
 function ensureSampleData() {
   if (process.env.SAMPLE_DATA === '0') return;
   const data = db.data;
+  /** @param {number} h */
   const hoursAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
   const now = nowInShop();
   const current = SAMPLE_BOOKINGS.map((s) => data.bookings.find((b) => b.id === s.id));
   if (current.some((b) => !b || !isUpcoming(b, now))) {
     const days = nextOpenDays(2);
     for (const s of SAMPLE_BOOKINGS) {
-      const svc = business.services.find((x) => x.id === s.service);
+      // Every sample uses a service id from business.json.
+      const svc = /** @type {Service} */ (business.services.find((x) => x.id === s.service));
       const date = days[s.day] || days[0];
+      /** @type {Omit<Booking, 'id' | 'createdAt'>} */
       const fields = {
         status: 'confirmed',
         customer: s.customer,
@@ -81,9 +89,17 @@ function ensureSampleData() {
       else db.push('bookings', { id: s.id, ...fields, createdAt: hoursAgo(20) }, 300);
     }
   }
+  /**
+   * Add a sample lead or hand-off unless it is already there.
+   * @template {'leads' | 'handoffs'} K
+   * @param {K} list
+   * @param {ReceptionistData[K][number]} item
+   */
   const ensure = (list, item) => {
-    if (!data[list].some((x) => x.id === item.id)) {
-      data[list].push(item);
+    /** @type {{ id: string }[]} */
+    const items = data[list];
+    if (!items.some((x) => x.id === item.id)) {
+      items.push(item);
     }
   };
   ensure('leads', {

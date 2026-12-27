@@ -592,7 +592,7 @@ html:not(.ai-known) .live-pill {
 }
 
 /* =====================================================================
-   v2 polish: living hero, glass surfaces, app switcher, AI-paused state,
+   Shared visual layer: living hero, glass surfaces, app switcher, AI-paused state,
    toasts, portfolio footer and motion. Shared by all eleven apps.
    ===================================================================== */
 html {

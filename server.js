@@ -18,6 +18,16 @@ const { ensureSampleData } = require('./sample-data');
 const PORT = process.env.PORT || 3001;
 
 // ---------- Tools Claude can call ----------
+/**
+ * What Claude sends to each tool (the fields of its input_schema below; required ones are always there).
+ * @typedef {{ date: string, service_id: string, barber?: string }} CheckAvailabilityInput
+ * @typedef {{ customer_name: string, service_id: string, date: string, time: string, barber?: string,
+ *   notes?: string }} BookAppointmentInput
+ * @typedef {{ booking_id: string }} CancelAppointmentInput
+ * @typedef {{ name?: string, interest: string, details?: string }} CaptureLeadInput
+ * @typedef {{ reason: string, summary: string, urgency?: string }} HandoffInput
+ */
+/** @type {ClaudeTool[]} */
 const tools = [
   {
     name: 'check_availability',
@@ -89,18 +99,28 @@ const tools = [
   },
 ];
 
-function runTool(name, input, session, events) {
+/**
+ * Run one tool call and return its result for Claude.
+ * @param {string} name
+ * @param {unknown} toolInput  the tool's input, as Claude sent it
+ * @param {ChatSession} session
+ * @param {ChatEvent[]} events  what happened, shown under the reply
+ * @returns {object}
+ */
+function runTool(name, toolInput, session, events) {
   switch (name) {
     case 'check_availability': {
+      const input = /** @type {CheckAvailabilityInput} */ (toolInput);
       const service = findService(input.service_id);
       if (!service) return { error: `Unknown service. Valid ids: ${business.services.map((s) => s.id).join(', ')}` };
       return freeSlots(input.date, service, input.barber);
     }
     case 'book_appointment': {
+      const input = /** @type {BookAppointmentInput} */ (toolInput);
       const service = findService(input.service_id);
       if (!service) return { error: `Unknown service. Valid ids: ${business.services.map((s) => s.id).join(', ')}` };
       const avail = freeSlots(input.date, service, input.barber);
-      if (avail.error || avail.closed) return { error: avail.error || avail.note };
+      if (avail.error || avail.closed || !('slots' in avail)) return { error: avail.error || avail.note };
       const slot = avail.slots.find((s) => s.time === input.time);
       if (!slot)
         return {
@@ -111,6 +131,7 @@ function runTool(name, input, session, events) {
               .join(', ') || 'none'
           }`,
         };
+      /** @type {Booking} */
       const booking = {
         id: `CB-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
         status: 'confirmed',
@@ -135,6 +156,7 @@ function runTool(name, input, session, events) {
       return { ok: true, booking: { ...booking, day: prettyDate(booking.date) } };
     }
     case 'cancel_appointment': {
+      const input = /** @type {CancelAppointmentInput} */ (toolInput);
       const b = db.data.bookings.find(
         (x) => x.id === input.booking_id && x.phone === session.phone && x.status === 'confirmed',
       );
@@ -158,6 +180,8 @@ function runTool(name, input, session, events) {
       };
     }
     case 'capture_lead': {
+      const input = /** @type {CaptureLeadInput} */ (toolInput);
+      /** @type {Lead} */
       const lead = {
         id: crypto.randomUUID(),
         name: String(input.name || ''),
@@ -172,6 +196,8 @@ function runTool(name, input, session, events) {
       return { ok: true };
     }
     case 'handoff_to_human': {
+      const input = /** @type {HandoffInput} */ (toolInput);
+      /** @type {Handoff} */
       const h = {
         id: crypto.randomUUID(),
         phone: session.phone,
@@ -190,11 +216,13 @@ function runTool(name, input, session, events) {
   }
 }
 
+/** @param {string} text */
 function stampedMessage(text) {
   const now = nowInShop();
   return `[${prettyDate(now.date)} (${now.date}), shop time ${toTime(now.minutes)}]\n${text}`;
 }
 
+/** @param {ChatSession} session */
 function systemPrompt(session) {
   // Keep this text the same for the whole chat (no clock in it): Claude's earlier
   // reasoning is only valid while the system prompt is unchanged. The time goes on
@@ -222,6 +250,11 @@ BUSINESS INFO
 ${JSON.stringify(business, null, 2)}`;
 }
 
+/**
+ * Keep the chat to its last `max` messages, starting on a customer message.
+ * @param {ClaudeMessageParam[]} messages
+ * @param {number} [max]
+ */
 function trimHistory(messages, max = 40) {
   if (messages.length <= max) return;
   messages.splice(0, messages.length - max);
@@ -236,7 +269,13 @@ function trimHistory(messages, max = 40) {
   }
 }
 
+/**
+ * Let Claude answer the newest message, running its tool calls (up to six steps).
+ * @param {ChatSession} session
+ * @returns {Promise<{ reply: string, events: ChatEvent[] }>}
+ */
 async function runAgent(session) {
+  /** @type {ChatEvent[]} */
   const events = [];
   for (let step = 0; step < 6; step += 1) {
     const resp = await createTurn({
@@ -248,8 +287,9 @@ async function runAgent(session) {
     });
     session.messages.push({ role: 'assistant', content: resp.content });
     if (resp.stop_reason !== 'tool_use') return { reply: textOf(resp), events };
+    /** @type {ClaudeContentBlockParam[]} */
     const results = resp.content
-      .filter((b) => b.type === 'tool_use')
+      .flatMap((b) => (b.type === 'tool_use' ? [b] : []))
       .map((b) => ({
         type: 'tool_result',
         tool_use_id: b.id,
@@ -274,6 +314,7 @@ app.get('/api/business', (req, res) => {
 
 app.post('/api/chat', rateLimit(), async (req, res, next) => {
   try {
+    /** @type {{ sessionId?: string, phone?: string, message?: string }} the chat page's request */
     const { sessionId, phone, message } = req.body || {};
     const text = String(message || '').trim();
     if (!sessionId || typeof sessionId !== 'string' || sessionId.length > 64 || !text) {
@@ -283,7 +324,7 @@ app.post('/api/chat', rateLimit(), async (req, res, next) => {
 
     let session = await sessions.get(sessionId);
     if (!session) {
-      session = { messages: [], phone: /^\+?[\d\s-]{7,20}$/.test(phone || '') ? phone : '+1 876 555 0199' };
+      session = { messages: [], phone: /^\+?[\d\s-]{7,20}$/.test(phone || '') ? phone || '' : '+1 876 555 0199' };
       sessions.set(sessionId, session);
     }
     // A conversation counts as new on its first answered message. A turn that fails is rolled
@@ -317,6 +358,7 @@ app.post('/api/reset', (req, res) => {
 app.get('/api/owner', requireOwner, (req, res) => {
   ensureSampleData();
   const now = nowInShop();
+  /** @param {{ createdAt?: string }} a @param {{ createdAt?: string }} b */
   const newest = (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
   res.json({
     bookings: db.data.bookings

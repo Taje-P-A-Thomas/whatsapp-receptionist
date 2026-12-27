@@ -42,6 +42,33 @@ DAY_NAMES.forEach((d) => NOT_NAMES.add(d));
 business.barbers.forEach((b) => NOT_NAMES.add(b.name.toLowerCase()));
 
 // ---------- conversation state ----------
+/**
+ * A tool's input, as sample mode writes it and reads it back from the chat (the fields of all six
+ * tools in server.js).
+ * @typedef {{ date?: string, service_id?: string, barber?: string, customer_name?: string, time?: string,
+ *   notes?: string, booking_id?: string, name?: string, interest?: string, details?: string,
+ *   reason?: string, summary?: string, urgency?: string }} SampleToolInput
+ */
+/**
+ * A tool's result, as runTool() in server.js returns it (only the fields sample mode reads).
+ * @typedef {{ ok?: boolean, error?: string, closed?: boolean, date?: string, day?: string,
+ *   slots?: { time: string, barbers: string[] }[], booking?: Booking & { day: string }, cancelled?: string,
+ *   bookings?: { id: string, service: string, day: string, time: string, barber: string }[] }} SampleToolResult
+ */
+/**
+ * One tool call found in the chat, with its result. `index` is the message it is in.
+ * @typedef {{ id: string, name: string, input: SampleToolInput, index: number, result: SampleToolResult }} SampleCall
+ */
+/**
+ * What sample mode knows about the chat so far.
+ * @typedef {{ userText: string, turnCalls: SampleCall[], prevCalls: SampleCall[], prevAssistant: string,
+ *   thread: string[], allUser: string[], boundary: number, askedNames: string[] }} ChatState
+ */
+
+/**
+ * @param {ClaudeMessageParam[]} messages
+ * @returns {ChatState}
+ */
 function analyse(messages) {
   let lastUser = -1;
   for (let i = messages.length - 1; i >= 0; i -= 1)
@@ -49,14 +76,32 @@ function analyse(messages) {
       lastUser = i;
       break;
     }
+  /** @type {Map<string, SampleToolResult>} */
   const results = new Map();
+  /** @type {SampleCall[]} */
   const all = [];
   messages.forEach((m, i) => {
     if (!Array.isArray(m.content)) return;
     for (const b of m.content) {
-      if (b.type === 'tool_use') all.push({ id: b.id, name: b.name, input: b.input || {}, index: i });
+      if (b.type === 'tool_use')
+        all.push({
+          id: b.id,
+          name: b.name,
+          input: /** @type {SampleToolInput} */ (b.input || {}),
+          index: i,
+          result: {},
+        });
       if (b.type === 'tool_result')
-        results.set(b.tool_use_id, safeJson(typeof b.content === 'string' ? b.content : textOfContent(b.content)));
+        results.set(
+          b.tool_use_id,
+          /** @type {SampleToolResult} */ (
+            safeJson(
+              typeof b.content === 'string'
+                ? b.content
+                : textOfContent(/** @type {ClaudeContentBlockParam[] | undefined} */ (b.content)),
+            )
+          ),
+        );
     }
   });
   all.forEach((c) => {
@@ -77,7 +122,9 @@ function analyse(messages) {
   // Customer messages since the last finished booking, so a new booking starts fresh.
   let boundary = -1;
   for (const c of prevCalls) if (c.name === 'book_appointment' && c.result.ok) boundary = c.index;
+  /** @type {string[]} */
   const thread = [];
+  /** @type {string[]} */
   const allUser = [];
   messages.forEach((m, i) => {
     if (m.role !== 'user' || typeof m.content !== 'string' || i === lastUser) return;
@@ -85,6 +132,7 @@ function analyse(messages) {
     if (i > boundary) thread.push(m.content);
   });
   // Names given in answer to "what name should I put the booking under?".
+  /** @type {string[]} */
   const askedNames = [];
   let before = '';
   messages.forEach((m, i) => {
@@ -103,7 +151,8 @@ function analyse(messages) {
     }
   });
   return {
-    userText: lastUser >= 0 ? messages[lastUser].content : '',
+    // messages[lastUser] is a customer message with plain text (found above).
+    userText: lastUser >= 0 ? /** @type {string} */ (messages[lastUser].content) : '',
     turnCalls,
     prevCalls,
     prevAssistant,
@@ -114,13 +163,23 @@ function analyse(messages) {
   };
 }
 
+/** The newest call of a tool. @param {SampleCall[]} calls @param {string} name */
 const lastOf = (calls, name) => [...calls].reverse().find((c) => c.name === name);
 
 // ---------- booking ----------
+/** @typedef {{ time: string, barbers: string[] }} Slot */
+
+/** n slots spread evenly over the list. @param {Slot[]} slots @param {number} n */
 function spread(slots, n) {
   if (slots.length <= n) return slots;
   return Array.from({ length: n }, (_, i) => slots[Math.round((i * (slots.length - 1)) / (n - 1))]);
 }
+/**
+ * The times to offer: the 3 nearest `near`, or 4 spread over the period asked for.
+ * @param {Slot[]} slots
+ * @param {string} period
+ * @param {string} near  HH:MM, or ""
+ */
 function chooseSlots(slots, period, near) {
   let pool = slots.filter((s) => inPeriod(s.time, period));
   if (!pool.length) pool = slots;
@@ -132,11 +191,18 @@ function chooseSlots(slots, period, near) {
   }
   return spread(pool, 4);
 }
+/** @param {Slot} s @param {string} barber */
 const slotLine = (s, barber) => `• *${time12(s.time)}*${barber ? '' : ` (${s.barbers.join(', ')})`}`;
 
+/**
+ * What the customer has told us so far for a booking: service id, date, barber, period, time and name.
+ * @param {ChatState} a
+ * @param {string} today
+ */
 function bookingState(a, today) {
   const current = a.userText;
   const history = [...a.thread].reverse(); // newest first
+  /** The first answer fn finds, in this message and then the earlier ones. @param {(text: string) => string | null} fn */
   const findIn = (fn) => {
     const v = fn(current);
     if (v) return v;
@@ -203,6 +269,12 @@ function bookingState(a, today) {
   return { service, date, barber, period, time, name };
 }
 
+/**
+ * The next booking step: a tool call or a reply.
+ * @param {ChatState} a
+ * @param {string} today
+ * @returns {SampleOutput}
+ */
 function bookingStep(a, today) {
   const st = bookingState(a, today);
   const calls = a.turnCalls;
@@ -219,7 +291,8 @@ function bookingStep(a, today) {
       text: `Sure thing! Which service would you like${when}? 💈\n• Skin fade – ${jmd(2500)}\n• Regular haircut – ${jmd(2000)}\n• Haircut + beard combo – ${jmd(3200)}\n• Beard trim and line-up – ${jmd(1200)}\n(Kids cuts, shaves and locs retwists too.)`,
     };
   }
-  const svc = serviceById(st.service);
+  // bookingState only keeps a service id that is in business.json.
+  const svc = /** @type {Service} */ (serviceById(st.service));
   if (!st.date)
     return {
       text: `Nice, a *${svc.name}* (${jmd(svc.price)}) 👌 What day works for you? We're open Tuesday to Sunday.`,
@@ -228,6 +301,7 @@ function bookingStep(a, today) {
   const checks = calls.filter((c) => c.name === 'check_availability');
   const bookFailed = lastBook && !lastBook.result.ok;
   if (!checks.length || (bookFailed && !checks.some((c) => c.index > lastBook.index))) {
+    /** @type {SampleToolInput} */
     const input = { date: bookFailed ? lastBook.input.date : st.date, service_id: st.service };
     if (st.barber) input.barber = st.barber;
     return { tool: { name: 'check_availability', input } };
@@ -243,7 +317,13 @@ function bookingStep(a, today) {
   }
   if (r.closed || !Array.isArray(r.slots) || !r.slots.length) {
     if (checks.length < 3)
-      return { tool: { name: 'check_availability', input: { ...last.input, date: nextOpenDay(last.input.date) } } };
+      return {
+        // A check_availability call always has a date (it is required).
+        tool: {
+          name: 'check_availability',
+          input: { ...last.input, date: nextOpenDay(/** @type {string} */ (last.input.date)) },
+        },
+      };
     return {
       text: "We're fully booked over the next few days 😔 Want me to ask the team to fit you in, or try another day?",
     };
@@ -252,13 +332,14 @@ function bookingStep(a, today) {
   const moved = first.input.date !== r.date;
   const movedNote = moved
     ? first.result && first.result.closed
-      ? `We're closed on ${prettyDate(first.input.date)} 😅 `
-      : `${prettyDate(first.input.date)} is fully booked 😅 `
+      ? `We're closed on ${prettyDate(/** @type {string} */ (first.input.date))} 😅 `
+      : `${prettyDate(/** @type {string} */ (first.input.date))} is fully booked 😅 `
     : '';
   const withBarber = st.barber ? ` with ${st.barber}` : '';
   const slot = st.time && !moved && !bookFailed && r.slots.find((s) => s.time === st.time);
   if (slot) {
     if (st.name) {
+      /** @type {SampleToolInput} */
       const input = { customer_name: st.name, service_id: st.service, date: r.date, time: slot.time };
       if (st.barber) input.barber = st.barber;
       return { tool: { name: 'book_appointment', input } };
@@ -282,8 +363,13 @@ function bookingStep(a, today) {
 }
 
 // ---------- the responder ----------
+/** @param {ClaudeMessageParam} m @returns {ClaudeMessageParam} */
 const unstamp = (m) =>
   m.role === 'user' && typeof m.content === 'string' ? { ...m, content: m.content.replace(/^\[[^\]\n]*\]\n/, '') } : m; // drop the date/time line the server adds
+/**
+ * @param {ClaudeRequest} body
+ * @returns {SampleOutput}
+ */
 function respond(body) {
   const messages = (Array.isArray(body && body.messages) ? body.messages : []).map(unstamp);
   const a = analyse(messages);
@@ -311,7 +397,7 @@ function respond(body) {
   const lead = lastOf(done, 'capture_lead');
   if (lead) {
     const first = lead.input.name ? `, ${String(lead.input.name).split(' ')[0]}` : '';
-    const product = /product/i.test(lead.input.interest);
+    const product = /product/i.test(String(lead.input.interest));
     return {
       text: `Got it${first}! 🙌 I've sent your details to the team (${String(lead.input.interest).toLowerCase()}). Someone will message you here ${product ? 'to confirm your order' : 'with a quote'} soon. Anything else I can help with?`,
     };
@@ -406,6 +492,7 @@ function respond(body) {
       ]
         .filter(Boolean)
         .join('. ');
+      /** @type {SampleToolInput} */
       const input = { interest, details };
       if (name) input.name = name;
       return { tool: { name: 'capture_lead', input } };
@@ -469,7 +556,7 @@ function respond(body) {
     };
   if (NEGATE.test(t)) return { text: 'All good! 👍 Message us anytime you need a cut. Have a great day!' };
   if (parseService(t)) {
-    const svc = serviceById(parseService(t));
+    const svc = /** @type {Service} */ (serviceById(parseService(t)));
     return {
       text: `A *${svc.name}* is *${jmd(svc.price)}* (about ${svc.minutes} min) ✂️ Want me to book you in? What day works for you?`,
     };

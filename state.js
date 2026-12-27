@@ -5,12 +5,11 @@ const { createStore, createSessions } = require('./lib/store');
 const APP_ID = 'whatsapp-receptionist';
 
 // Visitors' test bookings, leads and hand-offs clear at midnight (Jamaica time); the samples stay.
-const db = createStore(
-  'receptionist',
-  { bookings: [], leads: [], handoffs: [] },
-  { daily: ['bookings', 'leads', 'handoffs'] },
-);
+const db = createStore('receptionist', /** @type {ReceptionistData} */ ({ bookings: [], leads: [], handoffs: [] }), {
+  daily: ['bookings', 'leads', 'handoffs'],
+});
 
+/** @type {Sessions<ChatSession>} */
 const sessions = createSessions(APP_ID); // sessionId -> { messages, phone, lastSeen }, saved in Postgres
 
 module.exports = { APP_ID, db, sessions };

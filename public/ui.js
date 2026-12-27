@@ -100,18 +100,27 @@
       c: '#84cc16',
     },
   ];
+  /** @param {{ slug: string }} a */
   var urlOf = function (a) {
     return 'https://taje-' + a.slug + '.vercel.app';
   };
+  /** @type {Record<string, string>} */
+  var ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  /** @param {unknown} s */
   var esc = function (s) {
     return String(s).replace(/[&<>"']/g, function (ch) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+      return ENTITIES[ch];
     });
   };
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---------- Toasts ---------- */
+  /** @type {HTMLDivElement | undefined} */
   var toastBox;
+  /**
+   * @param {string} msg
+   * @param {string} [type]
+   */
   function toast(msg, type) {
     if (!toastBox) {
       toastBox = document.createElement('div');
@@ -164,6 +173,7 @@
       }, 200);
       document.removeEventListener('keydown', onKey);
     }
+    /** @param {KeyboardEvent} e */
     function onKey(e) {
       if (e.key === 'Escape') close();
     }
@@ -177,6 +187,10 @@
   }
   window.uiExplainAI = openModal;
 
+  /**
+   * @param {number} status
+   * @param {string} [text]
+   */
   function isAiOffError(status, text) {
     return status === 503 && /paused|ANTHROPIC_API_KEY|Claude API key/i.test(text || '');
   }
@@ -204,6 +218,7 @@
     };
   }
 
+  /** @param {boolean} off */
   function setAiOff(off) {
     if (aiOff === off) return;
     aiOff = off;
@@ -234,8 +249,9 @@
       '<div class="ai-banner-text"><strong>AI steps are paused on this demo.</strong> <span>It is running without a Claude API key right now. You can still explore everything, and AI buttons will tell you when they need the key.</span></div>' +
       '<button type="button" class="ai-banner-more">How it works</button>' +
       '<button type="button" class="ai-banner-x" aria-label="Hide this note">×</button>';
-    b.querySelector('.ai-banner-more').addEventListener('click', openModal);
-    b.querySelector('.ai-banner-x').addEventListener('click', function () {
+    // Both buttons were written into the banner just above.
+    /** @type {Element} */ (b.querySelector('.ai-banner-more')).addEventListener('click', openModal);
+    /** @type {Element} */ (b.querySelector('.ai-banner-x')).addEventListener('click', function () {
       b.classList.add('out');
       setTimeout(function () {
         b.remove();
@@ -277,7 +293,7 @@
       '<span class="ai-banner-icon" aria-hidden="true">✦</span>' +
       '<div class="ai-banner-text"><strong>Sample mode.</strong> <span>Everything works end to end. The AI answers are realistic samples written for this demo, so live Claude replies switch on once an API key is connected.</span></div>' +
       '<button type="button" class="ai-banner-x" aria-label="Hide this note">×</button>';
-    b.querySelector('.ai-banner-x').addEventListener('click', function () {
+    /** @type {Element} */ (b.querySelector('.ai-banner-x')).addEventListener('click', function () {
       b.classList.add('out');
       setTimeout(function () {
         b.remove();
@@ -313,6 +329,7 @@
         markKnown();
       });
   }
+  /** @param {string} u */
   function nativeOrWindowFetch(u) {
     return window.fetch(u, { headers: { accept: 'application/json' } });
   }
@@ -357,6 +374,7 @@
       '</div></nav>';
     right.insertBefore(wrap, right.firstChild);
     var btn = /** @type {HTMLElement} */ (wrap.querySelector('.app-switch-btn'));
+    /** @param {boolean} open */
     function set(open) {
       wrap.classList.toggle('open', open);
       btn.setAttribute('aria-expanded', String(open));
@@ -369,7 +387,7 @@
         var first = /** @type {HTMLElement | null} */ (wrap.querySelector('.app-item'));
         if (first)
           setTimeout(function () {
-            first.focus();
+            /** @type {HTMLElement} */ (first).focus();
           }, 30);
       }
     });

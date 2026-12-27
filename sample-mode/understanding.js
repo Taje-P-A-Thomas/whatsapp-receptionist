@@ -4,6 +4,12 @@ const business = require('../business.json');
 const { addDays, MONTHS, DAY_RX, dow, DAY_NAMES, toTime, toMin, cap } = require('./helpers');
 
 // ---------- reading what the customer said ----------
+/**
+ * A date the customer named ("Saturday", "27 Dec", "tomorrow"...), as YYYY-MM-DD, or null.
+ * @param {unknown} text
+ * @param {string} today  YYYY-MM-DD in the shop
+ * @returns {string | null}
+ */
 function parseDate(text, today) {
   const t = ` ${String(text).toLowerCase()} `;
   let m = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(t);
@@ -12,6 +18,7 @@ function parseDate(text, today) {
   if (/\b(tomorrow|tmrw|tmr|tomoz)\b/.test(t)) return addDays(today, 1);
   if (/\b(today|tonight|this (morning|afternoon|evening)|later today|right now)\b/.test(t)) return today;
   const year = Number(today.slice(0, 4));
+  /** @param {number} day @param {number} mon  0 = January */
   const fromParts = (day, mon) => {
     if (!(day >= 1 && day <= 31 && mon >= 0 && mon <= 11)) return null;
     let d = `${year}-${String(mon + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -49,9 +56,15 @@ function parseDate(text, today) {
   return null;
 }
 
+/**
+ * A time the customer named, as HH:MM (24-hour), or null.
+ * @param {unknown} text
+ * @returns {string | null}
+ */
 function parseTime(text) {
   const t = String(text).toLowerCase();
   if (/\b(noon|midday|12 ?o'?clock)\b/.test(t)) return '12:00';
+  /** @type {number | undefined} */
   let h;
   let mins = 0;
   let ap = '';
@@ -86,6 +99,7 @@ function parseTime(text) {
   return toTime(h * 60 + mins);
 }
 
+/** "morning", "lunch", "afternoon", "evening" or "". @param {unknown} text */
 function parsePeriod(text) {
   const t = String(text).toLowerCase();
   if (/\bmorning\b|\bearly\b/.test(t)) return 'morning';
@@ -95,6 +109,7 @@ function parsePeriod(text) {
   return '';
 }
 
+/** @param {string} time  HH:MM @param {string} p  a period from parsePeriod */
 const inPeriod = (time, p) => {
   const m = toMin(time);
   if (p === 'morning') return m < 12 * 60;
@@ -104,6 +119,7 @@ const inPeriod = (time, p) => {
   return true;
 };
 
+/** The id of the service the customer named, or "". @param {unknown} text */
 function parseService(text) {
   const t = String(text).toLowerCase();
   if (
@@ -122,8 +138,10 @@ function parseService(text) {
   return '';
 }
 
+/** @param {unknown} id */
 const serviceById = (id) => business.services.find((s) => s.id === id);
 
+/** The barber the customer named, or "". @param {unknown} text */
 function parseBarber(text) {
   const t = String(text).toLowerCase();
   const b = business.barbers.find((x) => new RegExp(`\\b${x.name.toLowerCase()}\\b`).test(t));
@@ -136,11 +154,13 @@ const NOT_NAMES = new Set(
   ),
 );
 
+/** Up to two words of a name, stopping at a word that is not a name. @param {unknown} raw */
 function cleanName(raw) {
   const words = String(raw)
     .replace(/[^A-Za-z' -]/g, ' ')
     .split(/\s+/)
     .filter(Boolean);
+  /** @type {string[]} */
   const out = [];
   for (const w of words) {
     if (NOT_NAMES.has(w.toLowerCase())) break;
@@ -150,6 +170,11 @@ function cleanName(raw) {
   return out.length ? cap(out.join(' ').toLowerCase()) : '';
 }
 
+/**
+ * The customer's name, if the message gives one ("my name is...", or the whole answer after we asked).
+ * @param {string} text
+ * @param {boolean} askedForName
+ */
 function parseName(text, askedForName) {
   let m = /\b(?:my name is|my name's|name is|name's|call me|the name is)\s+([A-Za-z][A-Za-z' -]{1,40})/i.exec(text);
   if (m) {

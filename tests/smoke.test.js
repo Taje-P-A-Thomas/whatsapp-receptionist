@@ -10,8 +10,11 @@ test('exports its Express app and does not listen when VERCEL is set', () => {
 });
 
 describe('WhatsApp receptionist', { skip: SKIP }, () => {
+  /** @type {Awaited<ReturnType<typeof setup>>} */
   let h;
+  /** @type {number} */
   let P;
+  /** @type {Awaited<ReturnType<typeof h.startApp>>} */
   let first;
   before(async () => {
     h = await setup({ dashboard: true });
@@ -94,7 +97,7 @@ describe('WhatsApp receptionist', { skip: SKIP }, () => {
     const { port } = await h.startApp();
     const r = await req(port, '/api/chat', { method: 'POST', body: { sessionId: 's1', message: 'Thanks!' } });
     assert.equal(r.status, 200);
-    const last = h.mock.calls.at(-1).body;
+    const last = h.mock.lastCall().body;
     assert.ok(last.messages.length > 4, `history was lost: ${last.messages.length} messages`);
     assert.match(last.messages[0].content, /^\[[^\]]+shop time \d\d:\d\d\]\nWhat are your prices\?$/);
     assert.equal(typeof last.system, 'string');
@@ -118,10 +121,12 @@ describe('WhatsApp receptionist', { skip: SKIP }, () => {
   test('owner view shows samples by default, upcoming only', async () => {
     const wa = await h.startApp({ SAMPLE_DATA: undefined });
     const o = (await req(wa.port, '/api/owner')).data;
-    assert.equal(o.bookings.filter((b) => b.sample).length, 3);
-    assert.ok(o.leads.some((l) => l.sample) && o.handoffs.some((x) => x.sample));
+    assert.equal(o.bookings.filter((/** @type {Booking} */ b) => b.sample).length, 3);
+    assert.ok(
+      o.leads.some((/** @type {Lead} */ l) => l.sample) && o.handoffs.some((/** @type {Handoff} */ x) => x.sample),
+    );
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Jamaica' }).format(new Date());
-    assert.ok(o.bookings.every((b) => b.date >= today));
+    assert.ok(o.bookings.every((/** @type {Booking} */ b) => b.date >= today));
     wa.child.kill();
     await h.admin.query("DELETE FROM aip_items WHERE app = 'receptionist' AND data @> '{\"sample\":true}'::jsonb");
   });

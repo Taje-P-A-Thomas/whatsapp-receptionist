@@ -18,7 +18,12 @@ const DB_URL = process.env.TEST_DATABASE_URL || '';
 const KEY = 'test-dashboard-key';
 const SKIP = DB_URL ? false : 'TEST_DATABASE_URL is not set (needs an empty Postgres database)';
 
+/**
+ * @param {number} port
+ * @param {string} [p]
+ */
 const url = (port, p = '') => `http://127.0.0.1:${port}${p}`;
+/** @param {number} ms @returns {Promise<void>} */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** @returns {Promise<number>} a TCP port that is free right now */
@@ -38,6 +43,8 @@ function freePort() {
  * @param {number} port
  * @param {string} p  path, e.g. '/api/chat'
  * @param {{ method?: string, body?: unknown, headers?: Record<string, string>, form?: FormData }} [options]
+ * `data` is the parsed JSON (typed like JSON.parse's result, so each test reads the fields it checks)
+ * or the text of a non-JSON answer.
  * @returns {Promise<{ status: number, data: any, headers: Headers }>}
  */
 async function req(port, p, { method = 'GET', body, headers = {}, form } = {}) {
@@ -66,7 +73,9 @@ function exportsVercelApp() {
 }
 
 // Stand-in for the dashboard's POST /api/events, for apps that report over HTTP (DASHBOARD_URL).
+/** @returns {Promise<{ server: import('node:http').Server, events: { app: string, type: string }[] }>} */
 function startDashboardStub() {
+  /** @type {{ app: string, type: string }[]} */
   const events = [];
   const server = http.createServer((request, res) => {
     if (request.method !== 'POST' || request.url !== '/api/events') {
@@ -99,18 +108,27 @@ function startDashboardStub() {
  * Sets up one test run: empty tables, the fake Claude API and (optionally) the dashboard stub.
  * Returns startApp(extraEnv) to run instances of this app, all sharing one database like several
  * Vercel instances would, and stop() to shut everything down.
+ * @param {{ dashboard?: boolean }} [opts]
  */
 async function setup({ dashboard = false } = {}) {
   const admin = new pg.Client({ connectionString: DB_URL });
   await admin.connect();
   await admin.query('DROP TABLE IF EXISTS aip_items, aip_sessions, aip_hits; DROP SEQUENCE IF EXISTS aip_seq;');
   const mockServer = await mock.start(0);
-  const mockPort = mockServer.address().port;
+  /** @param {import('node:http').Server} s */
+  const portOf = (s) => /** @type {import('node:net').AddressInfo} */ (s.address()).port;
+  const mockPort = portOf(mockServer);
   const stub = dashboard ? await startDashboardStub() : null;
+  /** @type {import('node:child_process').ChildProcess[]} */
   const children = [];
 
+  /**
+   * Start one instance of this app (more than one share the database, like Vercel instances).
+   * @param {Record<string, string | undefined>} [extraEnv]
+   */
   async function startApp(extraEnv = {}) {
     const port = await freePort();
+    /** @type {Record<string, string | undefined>} */
     const env = {
       PATH: process.env.PATH,
       HOME: process.env.HOME,
@@ -118,7 +136,7 @@ async function setup({ dashboard = false } = {}) {
       ANTHROPIC_API_KEY: 'sk-test',
       ANTHROPIC_BASE_URL: url(mockPort),
       DATABASE_URL: DB_URL,
-      DASHBOARD_URL: stub ? url(stub.server.address().port) : undefined,
+      DASHBOARD_URL: stub ? url(portOf(stub.server)) : undefined,
       DASHBOARD_KEY: KEY,
       RATE_LIMIT_MAX: '1000',
       SAMPLE_DATA: '0',
@@ -132,10 +150,11 @@ async function setup({ dashboard = false } = {}) {
     );
     child.log = '';
     child.port = port;
-    child.stdout.on('data', (d) => {
+    // stdio is ['ignore', 'pipe', 'pipe'], so both output streams exist.
+    /** @type {import('node:stream').Readable} */ (child.stdout).on('data', (d) => {
       child.log += d;
     });
-    child.stderr.on('data', (d) => {
+    /** @type {import('node:stream').Readable} */ (child.stderr).on('data', (d) => {
       child.log += d;
     });
     children.push(child);
@@ -160,12 +179,19 @@ async function setup({ dashboard = false } = {}) {
   }
 
   // Waits for fire-and-forget dashboard reports from this app to land (HTTP stub or database).
+  /**
+   * @param {string} app
+   * @param {{ min?: number, timeout?: number }} [opts]
+   * @returns {Promise<{ app: string, type: string }[]>}
+   */
   async function dashboardEvents(app, { min = 1, timeout = 3000 } = {}) {
     const started = Date.now();
+    /** @type {{ app: string, type: string }[]} */
     let found = [];
     while (Date.now() - started < timeout) {
       if (stub) found = stub.events.filter((e) => e.app === app);
       else {
+        /** @type {import('pg').QueryResult<{ data: { app: string, type: string } }>} */
         const { rows } = await admin.query(
           "SELECT data FROM aip_items WHERE app = 'dashboard' AND coll = 'events' AND data->>'app' = $1",
           [app],

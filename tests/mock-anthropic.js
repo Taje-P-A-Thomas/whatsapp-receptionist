@@ -5,13 +5,40 @@
 // scripted tool-use flow, plain prompts get a short text answer. No API key or credits needed.
 const http = require('http');
 
+/**
+ * A JSON schema as the mock reads it.
+ * @typedef {{ type?: string, enum?: unknown[], anyOf?: SchemaNode[], items?: SchemaNode,
+ *   properties?: { [key: string]: SchemaNode }, additionalProperties?: unknown }} SchemaNode
+ */
+/**
+ * One content block of a request message, as sent over the wire.
+ * @typedef {{ type: string, name?: string, text?: string, content?: string }} WireBlock
+ */
+/**
+ * The JSON body of a POST /v1/messages request, as far as the mock reads it.
+ * @typedef {{ model?: string, max_tokens?: number, system?: unknown,
+ *   messages: { role: string, content: string | WireBlock[] }[],
+ *   tools?: { name: string }[], tool_choice?: { type: string },
+ *   output_config?: { format?: { type?: string, schema: SchemaNode } } }} WireBody
+ */
+/** @typedef {{ type: 'text', text: string } | { type: 'tool_use', id: string, name: string, input: unknown }} MockBlock */
+
 let counter = 0;
+/** @param {string} p */
 const id = (p) => `${p}_mock_${(counter += 1)}`;
+// Every request received. `body` is the request JSON as sent; the tests read whichever fields they
+// check, so it is typed like JSON.parse's result.
+/** @type {{ body: any, headers: import('http').IncomingHttpHeaders }[]} */
 const calls = [];
 // Tests can queue a function that tweaks the next structured answer: overrides.push((data, body) => ({...})).
+/** @type {((data: { [key: string]: unknown }, body: WireBody) => object | null | undefined | void)[]} */
 const overrides = [];
 
 // Mirrors the API's schema rules for structured outputs, so a bad schema fails the tests.
+/**
+ * @param {SchemaNode | undefined} schema
+ * @param {string} [at]
+ */
 function assertStrict(schema, at = 'schema') {
   if (!schema || typeof schema !== 'object') return;
   for (const k of ['minimum', 'maximum', 'minLength', 'maxLength', 'multipleOf'])
@@ -26,6 +53,12 @@ function assertStrict(schema, at = 'schema') {
   (schema.anyOf || []).forEach((v, i) => assertStrict(v, `${at}|${i}`));
 }
 
+/**
+ * A made-up value that fits the schema.
+ * @param {SchemaNode | undefined} schema
+ * @param {string} [key]
+ * @returns {unknown}
+ */
 function fake(schema, key = '') {
   if (!schema) return null;
   if (schema.enum) return schema.enum[0];
@@ -51,6 +84,10 @@ function fake(schema, key = '') {
   }
 }
 
+/**
+ * @param {MockBlock[]} content
+ * @param {string} stopReason
+ */
 function message(content, stopReason) {
   return {
     id: id('msg'),
@@ -63,7 +100,12 @@ function message(content, stopReason) {
     usage: { input_tokens: 10, output_tokens: 10 },
   };
 }
+/** @param {string} t */
 const text = (t) => message([{ type: 'text', text: t }], 'end_turn');
+/**
+ * @param {string} name
+ * @param {unknown} input
+ */
 const toolUse = (name, input) =>
   message(
     [
@@ -79,20 +121,25 @@ function nextSaturday() {
   return d.toISOString().slice(0, 10);
 }
 
+/** @param {WireBody} body */
 function respond(body) {
   // 1) Structured output (output_config.format json_schema): reply with schema-shaped JSON text.
   if (body.output_config?.format?.type === 'json_schema') {
     const { schema } = body.output_config.format;
     assertStrict(schema);
-    const data = fake(schema);
+    // The top of a structured-output schema is always an object.
+    const data = /** @type {{ [key: string]: unknown }} */ (fake(schema));
     const props = schema.properties || {};
     if (props.kb_articles) data.kb_articles = ['KB-03', 'KB-99'];
-    if (props.pieces)
+    if (props.pieces) {
+      const first = /** @type {object[]} */ (data.pieces)[0];
       data.pieces = [
-        { ...data.pieces[0], platform: 'instagram' },
-        { ...data.pieces[0], platform: 'x', body: 'x'.repeat(300) },
+        { ...first, platform: 'instagram' },
+        { ...first, platform: 'x', body: 'x'.repeat(300) },
       ];
-    if (overrides.length) Object.assign(data, overrides.shift()(data, body) || {});
+    }
+    const override = overrides.shift();
+    if (override) Object.assign(data, override(data, body) || {});
     return message([{ type: 'text', text: JSON.stringify(data) }], 'end_turn');
   }
   // A forced tool_choice is rejected by current models (Sonnet 5.5 / Opus 5.5), so reject it here too.
@@ -105,8 +152,11 @@ function respond(body) {
   // 2) Agent apps: continue after a tool result.
   if (names.length && Array.isArray(last.content) && last.content[0]?.type === 'tool_result') {
     const prev = body.messages[body.messages.length - 2];
-    const used = prev.content.find((b) => b.type === 'tool_use');
-    const result = JSON.parse(last.content[0].content);
+    // The message before a tool result is Claude's turn with the tool call in it.
+    const used = /** @type {WireBlock} */ (
+      /** @type {WireBlock[]} */ (prev.content).find((b) => b.type === 'tool_use')
+    );
+    const result = JSON.parse(String(last.content[0].content));
     if (used.name === 'check_availability' && result.slots?.length) {
       const service = (String(body.system).match(/"id": "([^"]+)"/) || [])[1] || 'fade';
       return toolUse('book_appointment', {
@@ -167,9 +217,13 @@ function respond(body) {
 }
 
 // Pass port 0 to get a free port; read it back with server.address().port.
+/**
+ * @param {number} [port]
+ * @returns {Promise<import('http').Server>}
+ */
 function start(port = 4010) {
   const server = http.createServer((req, res) => {
-    if (req.method !== 'POST' || !req.url.startsWith('/v1/messages')) {
+    if (req.method !== 'POST' || !String(req.url).startsWith('/v1/messages')) {
       res.writeHead(404);
       return res.end();
     }
@@ -179,6 +233,7 @@ function start(port = 4010) {
     });
     req.on('end', () => {
       try {
+        /** @type {WireBody} */
         const body = JSON.parse(raw);
         calls.push({ body, headers: req.headers });
         if (!req.headers['x-api-key'] && !/^Bearer \S+/.test(req.headers.authorization || '')) {
@@ -194,7 +249,8 @@ function start(port = 4010) {
         let out;
         try {
           out = respond(body);
-        } catch (e) {
+        } catch (caught) {
+          const e = /** @type {HttpError} */ (caught);
           if (e.status !== 400) throw e;
           res.writeHead(400, { 'content-type': 'application/json' });
           return res.end(
@@ -212,6 +268,13 @@ function start(port = 4010) {
   return new Promise((r) => server.listen(port, '127.0.0.1', () => r(server)));
 }
 
-module.exports = { start, calls, overrides, fake, assertStrict };
+/** The newest request the fake API received (throws when it has had none yet). */
+function lastCall() {
+  const call = calls[calls.length - 1];
+  if (!call) throw new Error('the fake Claude API has not received a request yet');
+  return call;
+}
+
+module.exports = { start, calls, overrides, fake, assertStrict, lastCall };
 if (require.main === module)
   start(Number(process.env.PORT) || 4010).then(() => console.log('Mock Anthropic API on http://127.0.0.1:4010'));

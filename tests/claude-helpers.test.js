@@ -18,7 +18,11 @@ test('strictSchema closes every object and moves unsupported limits into the des
     },
     required: ['name'],
   };
-  const out = claude.strictSchema(schema);
+  /** @typedef {{ minimum?: number, description: string, items: { additionalProperties?: unknown } }} PropOut */
+  const out =
+    /** @type {{ additionalProperties?: unknown, required?: unknown, properties: { [k: string]: PropOut } }} */ (
+      claude.strictSchema(schema)
+    );
   assert.doesNotThrow(() => assertStrict(out));
   assert.equal(out.additionalProperties, false);
   assert.equal(out.properties.tags.items.additionalProperties, false);
@@ -29,6 +33,7 @@ test('strictSchema closes every object and moves unsupported limits into the des
 });
 
 test('textOf joins text blocks and skips tool calls', () => {
+  /** @type {{ content: ClaudeReplyBlock[] }} */
   const msg = {
     content: [
       { type: 'text', text: 'Hello' },
@@ -43,30 +48,35 @@ test('without a key and without sample mode, AI steps report ai_paused (503)', (
   assert.deepEqual(claude.aiStatus(), { ai: false, demo: false });
   assert.throws(
     () => claude.getClient(),
-    (/** @type {any} */ e) => e.status === 503 && e.code === 'ai_paused',
+    (/** @type {HttpError} */ e) => e.status === 503 && e.code === 'ai_paused',
   );
 });
 
 test('sample mode answers in the API shape when no key is set', async () => {
   claude.useDemo({ respond: async () => ({ json: { ok: true } }) });
   assert.deepEqual(claude.aiStatus(), { ai: false, demo: true });
-  const out = await claude.getClient().messages.create({ messages: [{ role: 'user', content: 'hi' }] });
+  const out = await claude
+    .getClient()
+    .messages.create({ model: 'sample-mode', max_tokens: 64, messages: [{ role: 'user', content: 'hi' }] });
   assert.equal(out.type, 'message');
   assert.equal(out._sample, true);
   assert.deepEqual(JSON.parse(claude.textOf(out)), { ok: true });
 });
 
 test('errorHandler turns errors into tidy JSON with friendly messages', () => {
+  /** @param {HttpError} err */
   const run = (err) => {
     const res = {
       code: 0,
-      body: null,
+      body: /** @type {{ error: string } | null} */ (null),
+      /** @param {number} c */
       status(c) {
         this.code = c;
         return this;
       },
+      /** @param {unknown} b */
       json(b) {
-        this.body = b;
+        this.body = /** @type {{ error: string }} */ (b);
         return this;
       },
     };
@@ -85,7 +95,7 @@ test('errorHandler turns errors into tidy JSON with friendly messages', () => {
   assert.equal(run(Object.assign(new Error('Too big'), { status: 413 })).code, 413);
   assert.equal(run(new Error('boom')).code, 500);
   assert.equal(
-    run(Object.assign(new Error('bad'), { status: 400, type: 'entity.parse.failed' })).body.error,
+    run(Object.assign(new Error('bad'), { status: 400, type: 'entity.parse.failed' })).body?.error,
     'Invalid JSON in request body.',
   );
 });
