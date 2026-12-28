@@ -1,0 +1,203 @@
+/* The portfolio footer, layout safety, skip link and focus, accessibility and phone guards, and the owner key form.
+   Part of the shared stylesheets every app loads in this order: base.css, controls.css, visuals.css, status.css, footer-and-access.css. */
+/* ---------- Portfolio footer ---------- */
+.site-footer[data-ui] {
+  display: block;
+  max-width: 1280px;
+  width: 100%;
+  margin: 24px auto 0;
+  padding: 26px 28px 32px;
+  border-top: 1px solid var(--line);
+}
+.site-footer[data-ui] {
+  font-size: 13px;
+}
+.foot-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+}
+.foot-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.foot-brand div {
+  display: flex;
+  flex-direction: column;
+}
+.foot-brand strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.foot-brand span {
+  color: var(--ink-3);
+}
+.foot-note {
+  color: var(--ink-3);
+}
+.foot-apps {
+  margin-top: 18px;
+}
+.foot-label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 10px;
+}
+.foot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.foot-chips a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition:
+    border-color 0.15s,
+    color 0.15s,
+    transform 0.15s var(--ease),
+    box-shadow 0.15s;
+}
+.foot-chips a:hover {
+  text-decoration: none;
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--c) 50%, var(--line));
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--c) 18%, transparent);
+}
+@media (max-width: 760px) {
+  .site-footer[data-ui] {
+    padding: 22px 16px 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Layout safety: grid children may shrink, so nothing spills sideways on phones. */
+.page > *,
+.layout > *,
+.grid > *,
+.work > * {
+  min-width: 0;
+}
+.ai-banner {
+  grid-column: 1 / -1;
+}
+.field {
+  min-width: 0;
+}
+.field input,
+.field textarea,
+.field select {
+  min-width: 0;
+  max-width: 100%;
+}
+.hero:has(.app-switch.open) {
+  z-index: 30;
+}
+
+/* ---------- Skip link, focus, 404 ---------- */
+.skip-link {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--night);
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: var(--shadow-lg);
+  transform: translateY(-160%);
+  transition: transform 0.2s var(--ease);
+}
+.skip-link:focus {
+  transform: none;
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+main[tabindex='-1']:focus {
+  outline: none;
+}
+.app-item:focus-visible,
+.foot-chips a:focus-visible,
+.app-switch-btn:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* ---------- Accessibility and phone guards ----------
+   Text colours above meet WCAG AA (4.5:1). On touch screens every control is at least 44px tall,
+   and nothing can push the page wider than a 390px phone. */
+img,
+video,
+canvas,
+svg,
+iframe {
+  max-width: 100%;
+}
+pre,
+code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+table {
+  max-width: 100%;
+}
+body {
+  overflow-wrap: break-word;
+}
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--brand-2) 70%, transparent);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .btn,
+  .btn.small,
+  button,
+  select,
+  .field input,
+  .field select {
+    min-height: 44px;
+  }
+  .chip,
+  .tab,
+  [role='tab'] {
+    min-height: 44px;
+  }
+}
+@media (max-width: 480px) {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+}
+
+/* Owner key form (public/owner-key.js), shown in an owner-only view when ADMIN_KEY is set. */
+.owner-key-form {
+  max-width: 320px;
+  padding: 4px 0;
+}
+.owner-key-form .field {
+  margin: 10px 0 12px;
+}

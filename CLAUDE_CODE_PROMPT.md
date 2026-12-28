@@ -15,7 +15,7 @@ Build a Node 20+ Express app: a WhatsApp-style AI receptionist for a barbershop 
 
 Project conventions:
 - No frontend framework or build step. Static files are served from /public.
-- Shared helpers live in lib/ (claude.js, store.js, ratelimit.js, dashboard.js) and public/base.css. In the full portfolio they are copied from _shared/ by `npm run sync`, so edit them there.
+- Shared helpers live in lib/ (claude.js, store.js, ratelimit.js, dashboard.js) and the shared stylesheets in public/ (base.css, controls.css, visuals.css, status.css, footer-and-access.css). In the full portfolio they are copied from _shared/ by `npm run sync`, so edit them there.
 - Deploys to Vercel as one Express function: server.js does `module.exports = app` and only calls app.listen when VERCEL isn't set. Static files live in public/ (served by Vercel's CDN). Data goes to Postgres (Neon) through lib/store.js and DATABASE_URL; no files are written at runtime.
 - Write a smoke test that runs the app against a mock of the Claude Messages API (set ANTHROPIC_BASE_URL to the mock) so it can be tested with no API key.
 - Keep demo data fictional. Never commit API keys.
