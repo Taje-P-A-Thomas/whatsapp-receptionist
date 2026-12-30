@@ -4,6 +4,7 @@
 const { describe, test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { SKIP, req, exportsVercelApp, setup } = require('./helpers');
+const { asOwner } = require('./account-helpers');
 
 test('exports its Express app and does not listen when VERCEL is set', () => {
   assert.equal(exportsVercelApp(), 'app');
@@ -53,7 +54,7 @@ describe('WhatsApp receptionist', { skip: SKIP }, () => {
     });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     assert.equal(r.data.events[0].type, 'booking');
-    const owner = await req(P, '/api/owner');
+    const owner = await req(P, '/api/owner', await asOwner(P));
     assert.equal(owner.data.bookings.length, 1);
     assert.equal(owner.data.bookings[0].service, 'Skin fade');
     assert.match(owner.data.bookings[0].id, /^CB-[0-9A-F]{6}$/);
@@ -61,7 +62,7 @@ describe('WhatsApp receptionist', { skip: SKIP }, () => {
 
   test('second booking for the same slot moves to the next free barber', async () => {
     await req(P, '/api/chat', { method: 'POST', body: { sessionId: 's2', message: 'Book a fade Saturday' } });
-    const owner = await req(P, '/api/owner');
+    const owner = await req(P, '/api/owner', await asOwner(P));
     assert.equal(owner.data.bookings.length, 2);
     const [a, b] = owner.data.bookings;
     assert.ok(a.time !== b.time || a.barber !== b.barber, 'double-booked the same barber');
@@ -78,7 +79,7 @@ describe('WhatsApp receptionist', { skip: SKIP }, () => {
       body: { sessionId: 's3', message: 'I want a real person' },
     });
     assert.equal(hand.data.events[0].type, 'handoff');
-    const owner = await req(P, '/api/owner');
+    const owner = await req(P, '/api/owner', await asOwner(P));
     assert.equal(owner.data.leads.length, 1);
     assert.equal(owner.data.handoffs.length, 1);
   });
@@ -102,7 +103,7 @@ describe('WhatsApp receptionist', { skip: SKIP }, () => {
     assert.match(last.messages[0].content, /^\[[^\]]+shop time \d\d:\d\d\]\nWhat are your prices\?$/);
     assert.equal(typeof last.system, 'string');
     assert.ok(!/shop time \d/.test(last.system), 'system prompt must not change between turns');
-    assert.equal((await req(port, '/api/owner')).data.bookings.length, 2);
+    assert.equal((await req(port, '/api/owner', await asOwner(port))).data.bookings.length, 2);
   });
 
   test('validation errors', async () => {
@@ -120,7 +121,7 @@ describe('WhatsApp receptionist', { skip: SKIP }, () => {
 
   test('owner view shows samples by default, upcoming only', async () => {
     const wa = await h.startApp({ SAMPLE_DATA: undefined });
-    const o = (await req(wa.port, '/api/owner')).data;
+    const o = (await req(wa.port, '/api/owner', await asOwner(wa.port))).data;
     assert.equal(o.bookings.filter((/** @type {Booking} */ b) => b.sample).length, 3);
     assert.ok(
       o.leads.some((/** @type {Lead} */ l) => l.sample) && o.handoffs.some((/** @type {Handoff} */ x) => x.sample),
@@ -143,7 +144,7 @@ describe('WhatsApp receptionist', { skip: SKIP }, () => {
   test('data survives a restart (saved in Postgres)', async () => {
     first.child.kill();
     const { port } = await h.startApp();
-    assert.equal((await req(port, '/api/owner')).data.bookings.length, 2);
+    assert.equal((await req(port, '/api/owner', await asOwner(port))).data.bookings.length, 2);
   });
 
   test('every Claude request used the configured model', () => {

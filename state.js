@@ -7,6 +7,7 @@ const APP_ID = 'whatsapp-receptionist';
 // Visitors' test bookings, leads and hand-offs clear at midnight (Jamaica time); the samples stay.
 const db = createStore('receptionist', /** @type {ReceptionistData} */ ({ bookings: [], leads: [], handoffs: [] }), {
   daily: ['bookings', 'leads', 'handoffs'],
+  perAccount: true, // a signed-in member's test bookings, leads and hand-offs are kept for them
 });
 
 /** @type {Sessions<ChatSession>} */

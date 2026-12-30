@@ -172,8 +172,8 @@ const ago = (iso) => {
 
 async function loadOwner() {
   try {
-    // If the owner set ADMIN_KEY, the panel asks for the key once and sends it in a header
-    // (public/owner-key.js keeps it for this tab only).
+    // The owner view needs a sign-in (public/account.js adds it to every call), or the owner key
+    // in a header if the owner set ADMIN_KEY (public/owner-key.js keeps it for this tab only).
     const res = await fetch('/api/owner', { headers: ownerKey.headers() });
     /** @param {string} id */
     const panel = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -185,8 +185,9 @@ async function loadOwner() {
       return;
     }
     if (!res.ok) return;
-    /** @type {ReceptionistData} */
+    /** @type {ReceptionistData & { access?: string }} */
     const d = await res.json();
+    ownerKey.note(/** @type {HTMLElement} */ (document.querySelector('.owner-grid')?.parentElement || null), d.access);
     render(
       panel('bookings'),
       d.bookings,

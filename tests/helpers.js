@@ -113,7 +113,9 @@ function startDashboardStub() {
 async function setup({ dashboard = false } = {}) {
   const admin = new pg.Client({ connectionString: DB_URL });
   await admin.connect();
-  await admin.query('DROP TABLE IF EXISTS aip_items, aip_sessions, aip_hits; DROP SEQUENCE IF EXISTS aip_seq;');
+  await admin.query(
+    'DROP TABLE IF EXISTS aip_items, aip_sessions, aip_hits, aip_auth_sessions, aip_users; DROP SEQUENCE IF EXISTS aip_seq;',
+  );
   const mockServer = await mock.start(0);
   /** @param {import('node:http').Server} s */
   const portOf = (s) => /** @type {import('node:net').AddressInfo} */ (s.address()).port;
@@ -140,6 +142,7 @@ async function setup({ dashboard = false } = {}) {
       DASHBOARD_KEY: KEY,
       RATE_LIMIT_MAX: '1000',
       SAMPLE_DATA: '0',
+      OWNER_EMAILS: 'owner@smoke.example',
       ...extraEnv,
     };
     for (const [k, v] of Object.entries(env)) if (v === undefined) delete env[k];

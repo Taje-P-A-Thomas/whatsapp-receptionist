@@ -19,6 +19,8 @@ interface HttpError extends Error {
   status?: number;
   /** A short machine-readable reason, e.g. "ai_paused". */
   code?: string;
+  /** True for a message written for the visitor (e.g. "wrong password"), answered as it is. */
+  expose?: boolean;
   /** Set by express.json() when the request body is not valid JSON ("entity.parse.failed"). */
   type?: string;
   /** The Anthropic API's own error body, when the error came from the API. */
@@ -118,6 +120,19 @@ interface StoreOptions<D> {
   lazy?: string[];
   /** Lists that start fresh every day (built-in samples stay). */
   daily?: StoreListName<D>[];
+  /** Collections a signed-in member keeps in their own workspace (true = every non-lazy one). */
+  perAccount?: (keyof D & string)[] | true;
+}
+
+/** One saved row to add, update or delete when a request finishes (lib/store.js). */
+interface RowChange {
+  /** The row's key (aip_items.app): the store name, or "<store>:user:<id>" for a member's workspace. */
+  key: string;
+  coll: string;
+  id: string;
+  data?: string;
+  order?: number;
+  seq?: number;
 }
 
 /** One app's saved data, loaded for each request (createStore() in lib/store.js). */
@@ -137,12 +152,20 @@ interface Store<D> {
   putItem(coll: string, id: string | number, value: unknown): void;
   /** Lazy collections: delete one item when the request finishes. */
   deleteItem(coll: string, id: string | number): void;
+  /** True when this request works in a signed-in member's own workspace. */
+  readonly inWorkspace: boolean;
+  /** Read one list item from a given workspace (null = the shared data), whoever is asking. */
+  getFrom(workspace: string | null, coll: string, id: string | number): Promise<unknown>;
+  /** Update one existing list item in a given workspace when the request finishes. */
+  updateIn(workspace: string | null, coll: string, id: string | number, value: unknown): void;
 }
 
 /** What the request context keeps for one loaded store. */
 interface LoadedStore {
   store: { commit(s: LoadedStore, c: DbClient): Promise<void> };
   data: { [coll: string]: unknown };
+  /** The row key each collection was loaded from (shared data or the member's workspace). */
+  keys: { [coll: string]: string };
   /** The saved JSON of every row as loaded, by collection then id, to see what changed. */
   snap: { [coll: string]: Map<string, string> };
   /** Items push()ed in this request ("coll\0id"). */
@@ -165,6 +188,8 @@ interface HeldSession {
 
 /** The data held for one request (or one background job). */
 interface StoreRequestContext {
+  /** The signed-in member's user id when the request works in their own workspace, else null. */
+  workspace: string | null;
   stores: Map<string, LoadedStore>;
   sessions: Map<string, HeldSession>;
   sessionDeletes: Map<string, { app: string; id: string }>;
@@ -177,6 +202,45 @@ interface Sessions<S> {
   delete(id: string | null | undefined): void;
   /** Removes and returns sessions idle for longer than `ms`. */
   takeIdle(ms: number, limit?: number): Promise<S[]>;
+}
+
+// ---------- Accounts (lib/accounts.js) ----------
+
+/**
+ * Who is signed in, as the server sees it. `role` is "owner" for an email listed in OWNER_EMAILS
+ * (or ADMIN_EMAILS), "demo" for the shared demo account and "member" for everyone else.
+ * `workspace` is the user id a member's own work is saved under, or null for the shared demo data.
+ */
+interface Account {
+  id: string;
+  email: string;
+  name: string;
+  role: 'member' | 'owner' | 'demo';
+  workspace: string | null;
+  createdAt: string;
+}
+
+/** A row of aip_users. */
+interface UserRow {
+  id: string;
+  app: string;
+  email: string;
+  name: string;
+  password_hash: string;
+  role: 'member' | 'demo';
+  created_at: Date;
+}
+
+/** Who may use an owner-only view: the owner (or ADMIN_KEY), a member for their own workspace, or the demo (look only). */
+type OwnerAccess = 'owner' | 'member' | 'demo';
+
+declare namespace Express {
+  interface Request {
+    /** The signed-in account (lib/account-routes.js accountMiddleware), or null when signed out. */
+    account?: Account | null;
+    /** Set by requireOwner (lib/owner-access.js) for owner-only routes. */
+    ownerAccess?: OwnerAccess;
+  }
 }
 
 /** One activity event shown on the Automation Dashboard (App 6), reported by lib/dashboard.js. */

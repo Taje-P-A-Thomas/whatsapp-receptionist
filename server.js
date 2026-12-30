@@ -9,7 +9,8 @@ const { MODEL, textOf, errorHandler, useDemo, aiStatus, createTurn } = require('
 useDemo(require('./demo'));
 const { dataMiddleware } = require('./lib/store');
 const { rateLimit } = require('./lib/ratelimit');
-const { requireOwner } = require('./lib/owner-key');
+const { accountMiddleware, accountRoutes } = require('./lib/account-routes');
+const { requireOwner } = require('./lib/owner-access');
 const { report } = require('./lib/dashboard');
 const { db, APP_ID, sessions } = require('./state');
 const { findService, freeSlots, toMin, prettyDate, isUpcoming, nowInShop, toTime } = require('./scheduling');
@@ -306,6 +307,9 @@ app.set('trust proxy', 1);
 app.use(express.json({ limit: '50kb' }));
 app.use(express.static(path.join(__dirname, 'public'))); // local only: on Vercel, public/ is served by the CDN
 app.get('/api/ai-status', (req, res) => res.json(aiStatus()));
+// Accounts: who is signed in (before the data, so a member's request loads their own workspace).
+app.use(accountMiddleware(APP_ID));
+app.use('/api/account', accountRoutes(APP_ID));
 app.use(dataMiddleware());
 
 app.get('/api/business', (req, res) => {
@@ -353,14 +357,16 @@ app.post('/api/reset', (req, res) => {
   res.json({ ok: true });
 });
 
-// Owner view. Public in the demo (fictional data). Set ADMIN_KEY to lock it: the page then sends
-// the key in an X-Owner-Key header (see lib/owner-key.js).
+// Owner view: needs a sign-in (lib/owner-access.js). The owner and the demo account see the live
+// demo's bookings (the demo can't change anything here anyway); a member sees their own workspace's.
+// An ADMIN_KEY in the X-Owner-Key header still works too.
 app.get('/api/owner', requireOwner, (req, res) => {
   ensureSampleData();
   const now = nowInShop();
   /** @param {{ createdAt?: string }} a @param {{ createdAt?: string }} b */
   const newest = (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
   res.json({
+    access: req.ownerAccess,
     bookings: db.data.bookings
       .filter((b) => isUpcoming(b, now))
       .sort((a, b) => a.date.localeCompare(b.date) || (a.startMin || 0) - (b.startMin || 0))

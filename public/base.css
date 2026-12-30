@@ -32,7 +32,7 @@
   --brand-soft: #eef0ff;
   --accent: #f59e0b;
   --danger: #dc2626;
-  --ok: #16a34a;
+  --ok: #15803d; /* success green, dark enough for text (AA) */
   --night: #0a0e1c;
   --radius: 18px;
   --radius-sm: 12px;

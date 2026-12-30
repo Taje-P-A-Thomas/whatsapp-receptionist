@@ -1,5 +1,5 @@
-// Unit tests for the database TLS settings (lib/db.js) and the owner key (lib/owner-key.js and
-// public/owner-key.js). No network and no database needed.
+// Unit tests for the database TLS settings (lib/db.js), owner-only access (lib/owner-access.js,
+// lib/owner-key.js and public/owner-key.js). No network and no database needed.
 // This file is shared by all eleven apps in Tajé Thomas's AI portfolio, so a fix here belongs in
 // every copy (in the grouped portfolio repo it lives in _shared/tests and `npm run sync` copies it).
 const { test } = require('node:test');
@@ -8,7 +8,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { poolConfig } = require('../lib/db');
-const { ownerKeyOk, requireOwner } = require('../lib/owner-key');
+const { ownerKeyOk } = require('../lib/owner-key');
+const { requireOwner, requireOwnerChange } = require('../lib/owner-access');
 
 test('a hosted database (Neon) connects with its certificate checked', () => {
   const cfg = poolConfig('postgres://u:p@ep-cool-name-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require');
@@ -50,35 +51,72 @@ test('owner key: open when ADMIN_KEY is not set, header required when it is', ()
   assert.equal(ownerKeyOk(fakeReq({ 'x-owner-key': 'secret' }), 'secret'), true);
 });
 
-test('requireOwner answers 401 without the key and passes with it', () => {
+/**
+ * Runs an owner-only middleware on a fake request and reports what it did.
+ * @param {(req: any, res: any, next: () => void) => void} mw
+ * @param {{ headers?: Record<string, string>, account?: Partial<Account> | null }} reqOpts
+ */
+function runGuard(mw, { headers = {}, account = null } = {}) {
+  const out = { status: 0, body: /** @type {any} */ (null), passed: false, access: /** @type {unknown} */ (undefined) };
+  const req = { ...fakeReq(headers), account };
+  const res = {
+    /** @param {number} code */
+    status(code) {
+      out.status = code;
+      return this;
+    },
+    /** @param {unknown} b */
+    json(b) {
+      out.body = b;
+    },
+  };
+  mw(req, res, () => {
+    out.passed = true;
+    out.access = /** @type {{ ownerAccess?: unknown }} */ (req).ownerAccess;
+  });
+  return out;
+}
+
+/** @param {string | undefined} key @param {() => void} fn */
+function withAdminKey(key, fn) {
   const saved = process.env.ADMIN_KEY;
-  process.env.ADMIN_KEY = 'secret';
+  if (key === undefined) delete process.env.ADMIN_KEY;
+  else process.env.ADMIN_KEY = key;
   try {
-    let status = 0;
-    /** @type {unknown} */
-    let body = null;
-    let passed = false;
-    const res = {
-      /** @param {number} code */
-      status(code) {
-        status = code;
-        return this;
-      },
-      /** @param {unknown} b */
-      json(b) {
-        body = b;
-      },
-    };
-    requireOwner(fakeReq({}), res, () => (passed = true));
-    assert.equal(status, 401);
-    assert.deepEqual(body, { error: 'Admin key required.' });
-    assert.equal(passed, false);
-    requireOwner(fakeReq({ 'x-owner-key': 'secret' }), res, () => (passed = true));
-    assert.equal(passed, true);
+    fn();
   } finally {
     if (saved === undefined) delete process.env.ADMIN_KEY;
     else process.env.ADMIN_KEY = saved;
   }
+}
+
+test('owner views: signed out gets 401 with a sign-in hint, the owner key still works', () => {
+  withAdminKey(undefined, () => {
+    const r = runGuard(requireOwner);
+    assert.equal(r.status, 401);
+    assert.equal(r.body.code, 'sign_in');
+    assert.equal(r.passed, false);
+  });
+  withAdminKey('secret', () => {
+    assert.equal(runGuard(requireOwner, { headers: { 'x-owner-key': 'wrong' } }).body.code, 'bad_owner_key');
+    const ok = runGuard(requireOwner, { headers: { 'x-owner-key': 'secret' } });
+    assert.equal(ok.passed, true);
+    assert.equal(ok.access, 'owner');
+  });
+});
+
+test('owner views: owner and member accounts may change, the demo account may only look', () => {
+  withAdminKey(undefined, () => {
+    for (const role of /** @type {const} */ (['owner', 'member'])) {
+      assert.equal(runGuard(requireOwner, { account: { role } }).access, role);
+      assert.equal(runGuard(requireOwnerChange, { account: { role } }).passed, true);
+    }
+    assert.equal(runGuard(requireOwner, { account: { role: 'demo' } }).access, 'demo');
+    const change = runGuard(requireOwnerChange, { account: { role: 'demo' } });
+    assert.equal(change.status, 403);
+    assert.equal(change.body.code, 'demo_read_only');
+    assert.equal(runGuard(requireOwnerChange).status, 401);
+  });
 });
 
 // Runs public/owner-key.js in a tiny stand-in for a browser tab.

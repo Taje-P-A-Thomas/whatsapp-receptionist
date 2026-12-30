@@ -89,7 +89,7 @@
       name: 'Meeting Notes Summarizer',
       tag: 'Decisions, owners and follow-ups',
       icon: '📝',
-      c: '#ef4444',
+      c: '#06b6d4',
     },
     {
       slug: 'site-chatbot-builder',

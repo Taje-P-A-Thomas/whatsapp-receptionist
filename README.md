@@ -32,6 +32,30 @@ The demo uses a simulated WhatsApp chat in the browser. Connecting a real WhatsA
 
 Every page scores 99 to 100 in Google Lighthouse for performance, accessibility, best practices and SEO on phone and desktop. The font is self-hosted, each page has a description, share preview and its own icon, the app menu works by keyboard with a "Skip to the app" link, unknown addresses get a friendly 404 page, and `vercel.json` adds security headers.
 
+## Accounts
+
+The **Sign in** button in the header opens a small dialog: sign in, create an account with an email and password, or **Try the demo account** in one tap.
+
+- **Signed out** works as before: the shared demo data, cleared at midnight Jamaica time.
+- **With your own account** the app saves the bookings, leads and hand-offs from their own test chats to your account, with no daily reset. Only you can see or change it. You can delete the account and everything in it from the account panel.
+- **The demo account** is shared by every visitor who taps it and uses the live demo data. It can look at owner views but not change them.
+- AI limits don't change when you sign in: the same per-visitor rate limits and sample mode apply to everyone.
+
+The owner view (`GET /api/owner`) needs a sign-in: a member sees their own workspace, the demo account looks at the live demo without changing it, and the owner (`OWNER_EMAILS`, or the older `ADMIN_KEY`) sees the live demo.
+
+Passwords are hashed with scrypt and a salt per user; a session is a random token sent as `Authorization: Bearer …`, of which only a SHA-256 hash is stored (30 days, 1 day for the demo). Sign-in attempts are limited per visitor and per email (10 per 10 minutes) in Postgres. Accounts live in tables `aip_users` and `aip_auth_sessions`; a member's saved work is filed under their own workspace key, so no account can read another's.
+
+| Route | What it does |
+|-------|--------------|
+| `POST /api/account/signup` | `{ email, password, name? }` → `{ token, account }` |
+| `POST /api/account/signin` | `{ email, password }` → `{ token, account }` |
+| `POST /api/account/demo` | signs in to the shared demo account |
+| `POST /api/account/signout`, `GET /api/account/me` | sign out; who is signed in |
+| `DELETE /api/account` | `{ password }` → deletes the account and its saved work |
+| `GET /api/account/members` | owner only: how many accounts, and the newest |
+
+Settings: `OWNER_EMAILS` (comma-separated, also read as `ADMIN_EMAILS`) names the owner's sign-in emails; `SIGN_IN_LIMIT_MAX` changes the sign-in limit. Without a database the account routes answer 503 and the app carries on signed out.
+
 ## Run it locally
 
 ```bash
