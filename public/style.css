@@ -376,3 +376,9 @@
   text-align: center;
   background: #fbfcfe;
 }
+
+/* The owner lanes' first state, before the sign-in check answers: a placeholder card and a short line. */
+.lane-loading {
+  display: grid;
+  gap: 8px;
+}

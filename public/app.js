@@ -184,7 +184,10 @@ async function loadOwner() {
       ownerKey.showForm(panel('bookings'), Boolean(ownerKey.get()), loadOwner);
       return;
     }
-    if (!res.ok) return;
+    if (!res.ok) {
+      ownerUnavailable();
+      return;
+    }
     /** @type {ReceptionistData & { access?: string }} */
     const d = await res.json();
     ownerKey.note(/** @type {HTMLElement} */ (document.querySelector('.owner-grid')?.parentElement || null), d.access);
@@ -214,7 +217,15 @@ async function loadOwner() {
       'Nothing needs a human right now.',
     );
     seen = new Set([...d.bookings, ...d.leads, ...d.handoffs].map((x) => x.id));
-  } catch {}
+  } catch {
+    ownerUnavailable();
+  }
+}
+/** While the lanes still show their first loading state, say the owner view will try again. */
+function ownerUnavailable() {
+  document.querySelectorAll('.owner .lane-loading .muted').forEach((el) => {
+    el.textContent = "Couldn't load the owner view just now. Trying again…";
+  });
 }
 loadOwner();
 setInterval(loadOwner, 8000);
