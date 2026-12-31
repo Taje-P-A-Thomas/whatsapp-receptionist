@@ -10,7 +10,16 @@ Part of Tajé Thomas's AI portfolio. Powered by Claude.
 **Portfolio pillar:** AI & Software Systems  
 **More of my work:** [all projects](https://github.com/Taje-P-A-Thomas?tab=repositories)
 
-![Screenshot](docs/screenshot.jpg)
+## Screenshots
+
+![The chat and the owner view: upcoming bookings, leads and hand-offs from the demo account](docs/screenshots/home.jpg)
+_The chat and the owner view: upcoming bookings, leads and hand-offs from the demo account._
+
+![The receptionist answering a booking request with real open times](docs/screenshots/chat.jpg)
+_The receptionist answering a booking request with real open times._
+
+![The sign-in dialog: your own account, or the demo account in one tap](docs/screenshots/signin.jpg)
+_The sign-in dialog: your own account, or the demo account in one tap._
 
 ## How it works
 
