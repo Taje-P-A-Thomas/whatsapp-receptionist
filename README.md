@@ -4,7 +4,7 @@
 
 A 24/7 receptionist for Crown & Blade Barbershop in Kingston (fictional). Customers chat in a WhatsApp-style window; Claude answers questions, checks real availability, books and cancels appointments, captures leads for special requests, and hands off to a person when needed. The owner sees bookings, leads and handoffs update live beside the chat.
 
-Part of Tajé Thomas's AI portfolio. Powered by Claude.
+Part of Tajé Thomas's AI portfolio. Designed and Developed by Tajé Pierre André Thomas. Powered by Claude.
 
 **Live demo:** https://taje-whatsapp-receptionist.vercel.app  
 **Portfolio pillar:** AI & Software Systems  

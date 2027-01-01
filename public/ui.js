@@ -431,7 +431,7 @@
       })
       .join('');
     f.innerHTML =
-      '<div class="foot-top"><div class="foot-brand"><span class="mark">T</span><div><strong>Built by Tajé Thomas</strong><span>Software Developer · AI automation portfolio</span></div></div>' +
+      '<div class="foot-top"><div class="foot-brand"><span class="mark">T</span><div><strong>Designed and Developed by Tajé Pierre André Thomas</strong><span>Software Developer · AI automation portfolio</span></div></div>' +
       '<div class="foot-note">Powered by Claude · All demo data is fictional</div></div>' +
       '<div class="foot-apps"><span class="foot-label">Explore the other apps</span><div class="foot-chips">' +
       others +

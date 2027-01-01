@@ -28,7 +28,7 @@ describe('WhatsApp receptionist', { skip: SKIP }, () => {
     const page = await req(P, '/');
     assert.equal(page.status, 200);
     assert.match(page.data, /<!DOCTYPE html>/);
-    assert.match(page.data, /Tajé Thomas/);
+    assert.match(page.data, /Designed and Developed by <strong>Tajé Pierre André Thomas<\/strong>/);
     assert.equal((await req(P, '/base.css')).status, 200);
     assert.equal((await req(P, '/app.js')).status, 200);
   });

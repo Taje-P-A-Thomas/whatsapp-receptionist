@@ -11,7 +11,7 @@ Build a Node 20+ Express app: a WhatsApp-style AI receptionist for a barbershop 
 - Keep conversation history per sessionId (last 20 turns) and keep tool_use/tool_result pairs valid.
 - Save data with lib/store.js (Postgres). Keep each chat in a saved session so any instance can answer the next message. Report events (chat, booking with value, cancellation, lead, handoff) with lib/dashboard.js.
 - Use @anthropic-ai/sdk with ANTHROPIC_API_KEY and CLAUDE_MODEL (default claude-sonnet-5-5). Friendly error if the key is missing. Rate limit per IP. GET /health.
-- Footer: "Built by Tajé Thomas · AI automation portfolio".
+- Footer: "Designed and Developed by Tajé Pierre André Thomas · AI automation portfolio".
 
 Project conventions:
 - No frontend framework or build step. Static files are served from /public.
